@@ -1,28 +1,23 @@
 #!/usr/bin/env python3
 """
-Flicks.co.uk + Cineworld UK Multi-Movie Aggregate Showtimes & Guest Seat Extractor
-— per-date file output edition
+Cineworld UK Showtimes Tracker — per-date JSON output, always-fresh, verbose live logs.
 
-Fetches showtimes from Flicks (falling back to Cineworld Guest OCAPI on HTTP 429)
-across all UK regions, and writes small per-date JSON files under --output-dir
-(default data/).  Per-date files double as the incremental state store so the
-running process can be interrupted mid-seat-fetch and resumed later.
+Design:
+  • Per-date output: data/ddmmyyyy.json  (one small file per target date)
+  • Filtered: only target movies × target dates
+  • No Cineworld film IDs in output
+  • Seats are ALWAYS re-fetched on every run (no --refresh-seats toggle)
+  • Live streaming logs (works in GitHub Actions with `python3 -u`)
+  • Checkpoint after every seat-fetch wave (crash-resilient for the run)
+  • Fresh build each run — no stale state carried across runs
 
 Usage:
-  # All UK cities, all tracked movies/dates (per-date output into data/):
-  python3 extract_king_cineworld.py --all
+  python3 main.py --all
+  python3 main.py --all --output-dir data --workers 6 --cooldown 20
+  python3 main.py --all --movies king eetha vrushakarma --dates 2026-12-03 2026-12-04
+  python3 main.py --list-regions
 
-  # Legacy single-file aggregate (old behaviour):
-  python3 extract_king_cineworld.py --all --no-split-by-date --json showtimes.json
-
-  # Keep Cineworld film IDs in output:
-  python3 extract_king_cineworld.py --all --include-film-ids
-
-  # Specific movies & dates:
-  python3 extract_king_cineworld.py --all --movies king eetha vrushakarma \
-      --dates 2026-12-03 2026-12-04
-
-Zero external dependencies (Python 3.9+ standard library only).
+Zero external dependencies (Python 3.9+ stdlib only).
 """
 
 from __future__ import annotations
@@ -44,6 +39,22 @@ from dataclasses import asdict, dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+
+# ─── Force unbuffered, line-buffered output so logs stream live ─────────────
+try:
+    sys.stdout.reconfigure(line_buffering=True)   # type: ignore[attr-defined]
+    sys.stderr.reconfigure(line_buffering=True)   # type: ignore[attr-defined]
+except Exception:
+    pass
+
+
+def log(msg: str, *, level: str = "INFO", err: bool = False) -> None:
+    """Timestamped, flushed log line so GitHub Actions shows it live."""
+    line = f"[{time.strftime('%H:%M:%S')}] [{level:<5s}] {msg}"
+    print(line, file=sys.stderr if err else sys.stdout, flush=True)
+
+
+# ─── constants ──────────────────────────────────────────────────────────────
 
 FLICKS_BASE_URL = "https://www.flicks.co.uk"
 CINEWORLD_WEB_BASE = "https://web.cineworld.co.uk"
@@ -88,7 +99,7 @@ SHOWTIME_ID_RE = re.compile(r"/order/showtimes/(\d+-\d+)/")
 DATE_FILE_RE = re.compile(r"^\d{8}\.json$")
 
 
-# ─────────────────────── data classes ───────────────────────
+# ─── data classes ───────────────────────────────────────────────────────────
 
 @dataclass
 class Region:
@@ -144,75 +155,47 @@ class Showtime:
     showtime_id: str = ""
     flicks_cinema_url: str = ""
     seat_stats: Optional[SeatStats] = None
-    showtimes_updated_at: str = ""
-    seat_stats_updated_at: str = ""
 
 
-# ─────────────────────── region tables ───────────────────────
-# (unchanged from your version — included verbatim)
+# ─── region tables (unchanged) ──────────────────────────────────────────────
 
 FALLBACK_REGIONS: List[Tuple[str, str, str]] = [
-    ("Channel Islands", "guernsey", "Guernsey"),
-    ("Channel Islands", "jersey", "Jersey"),
-    ("East Midlands", "derbyshire", "Derbyshire"),
-    ("East Midlands", "leicestershire", "Leicestershire"),
-    ("East Midlands", "lincolnshire", "Lincolnshire"),
-    ("East Midlands", "northamptonshire", "Northamptonshire"),
+    ("Channel Islands", "guernsey", "Guernsey"), ("Channel Islands", "jersey", "Jersey"),
+    ("East Midlands", "derbyshire", "Derbyshire"), ("East Midlands", "leicestershire", "Leicestershire"),
+    ("East Midlands", "lincolnshire", "Lincolnshire"), ("East Midlands", "northamptonshire", "Northamptonshire"),
     ("East Midlands", "nottinghamshire", "Nottinghamshire"),
-    ("East of England", "bedfordshire", "Bedfordshire"),
-    ("East of England", "cambridgeshire", "Cambridgeshire"),
-    ("East of England", "essex", "Essex"),
-    ("East of England", "hertfordshire", "Hertfordshire"),
-    ("East of England", "norfolk", "Norfolk"),
-    ("East of England", "suffolk", "Suffolk"),
+    ("East of England", "bedfordshire", "Bedfordshire"), ("East of England", "cambridgeshire", "Cambridgeshire"),
+    ("East of England", "essex", "Essex"), ("East of England", "hertfordshire", "Hertfordshire"),
+    ("East of England", "norfolk", "Norfolk"), ("East of England", "suffolk", "Suffolk"),
     ("Isle of Man", "isle-of-man", "Isle of Man"),
-    ("London", "london-central", "London"),
-    ("London", "london-east", "London East"),
-    ("London", "london-north", "London North"),
-    ("London", "london-north-west", "London North West"),
-    ("London", "london-south-east", "London South East"),
-    ("London", "london-south-west", "London South West"),
-    ("London", "london-west", "London West"),
-    ("London", "outer-london-north", "Outer London - North"),
+    ("London", "london-central", "London"), ("London", "london-east", "London East"),
+    ("London", "london-north", "London North"), ("London", "london-north-west", "London North West"),
+    ("London", "london-south-east", "London South East"), ("London", "london-south-west", "London South West"),
+    ("London", "london-west", "London West"), ("London", "outer-london-north", "Outer London - North"),
     ("London", "outer-london-north-east", "Outer London - North East"),
     ("London", "outer-london-south", "Outer London - South"),
     ("London", "outer-london-west", "Outer London - West"),
-    ("North East", "county-durham", "County Durham"),
-    ("North East", "northumberland", "Northumberland"),
+    ("North East", "county-durham", "County Durham"), ("North East", "northumberland", "Northumberland"),
     ("North East", "tyne-and-wear", "Tyne and Wear"),
-    ("North West", "cheshire", "Cheshire"),
-    ("North West", "cumbria", "Cumbria"),
-    ("North West", "lancashire", "Lancashire"),
-    ("North West", "manchester", "Manchester"),
+    ("North West", "cheshire", "Cheshire"), ("North West", "cumbria", "Cumbria"),
+    ("North West", "lancashire", "Lancashire"), ("North West", "manchester", "Manchester"),
     ("North West", "merseyside", "Merseyside"),
     ("Northern Ireland", "belfast", "Belfast"),
-    ("Scotland", "aberdeenshire", "Aberdeenshire"),
-    ("Scotland", "central-scotland", "Central Scotland"),
-    ("Scotland", "edinburgh-and-lothians", "Edinburgh & Lothians"),
-    ("Scotland", "glasgow", "Glasgow"),
+    ("Scotland", "aberdeenshire", "Aberdeenshire"), ("Scotland", "central-scotland", "Central Scotland"),
+    ("Scotland", "edinburgh-and-lothians", "Edinburgh & Lothians"), ("Scotland", "glasgow", "Glasgow"),
     ("Scotland", "tayside", "Tayside"),
-    ("South East", "berkshire", "Berkshire"),
-    ("South East", "buckinghamshire", "Buckinghamshire"),
-    ("South East", "east-sussex", "East Sussex"),
-    ("South East", "hampshire", "Hampshire"),
-    ("South East", "isle-of-wight", "Isle of Wight"),
-    ("South East", "kent", "Kent"),
-    ("South East", "oxfordshire", "Oxfordshire"),
-    ("South East", "surrey", "Surrey"),
+    ("South East", "berkshire", "Berkshire"), ("South East", "buckinghamshire", "Buckinghamshire"),
+    ("South East", "east-sussex", "East Sussex"), ("South East", "hampshire", "Hampshire"),
+    ("South East", "isle-of-wight", "Isle of Wight"), ("South East", "kent", "Kent"),
+    ("South East", "oxfordshire", "Oxfordshire"), ("South East", "surrey", "Surrey"),
     ("South East", "west-sussex", "West Sussex"),
-    ("South West", "bristol", "Bristol"),
-    ("South West", "devon", "Devon"),
-    ("South West", "gloucestershire", "Gloucestershire"),
-    ("South West", "somerset", "Somerset"),
+    ("South West", "bristol", "Bristol"), ("South West", "devon", "Devon"),
+    ("South West", "gloucestershire", "Gloucestershire"), ("South West", "somerset", "Somerset"),
     ("South West", "wiltshire", "Wiltshire"),
-    ("Wales", "cardiff", "Cardiff"),
-    ("Wales", "clwyd", "Clwyd"),
-    ("Wales", "gwent", "Gwent"),
-    ("Wales", "gwynedd", "Gwynedd"),
-    ("West Midlands", "birmingham", "Birmingham"),
-    ("West Midlands", "shropshire", "Shropshire"),
-    ("West Midlands", "staffordshire", "Staffordshire"),
-    ("West Midlands", "warwickshire", "Warwickshire"),
+    ("Wales", "cardiff", "Cardiff"), ("Wales", "clwyd", "Clwyd"),
+    ("Wales", "gwent", "Gwent"), ("Wales", "gwynedd", "Gwynedd"),
+    ("West Midlands", "birmingham", "Birmingham"), ("West Midlands", "shropshire", "Shropshire"),
+    ("West Midlands", "staffordshire", "Staffordshire"), ("West Midlands", "warwickshire", "Warwickshire"),
     ("Yorkshire and the Humber", "east-yorkshire", "East Yorkshire"),
     ("Yorkshire and the Humber", "north-yorkshire", "North Yorkshire"),
     ("Yorkshire and the Humber", "south-yorkshire", "South Yorkshire"),
@@ -247,7 +230,7 @@ SITE_ID_TO_REGION_SLUG: Dict[str, str] = {
 }
 
 
-# ─────────────────────── Flicks HTML parser (unchanged) ───────────────────────
+# ─── Flicks HTML parser (unchanged) ─────────────────────────────────────────
 
 class SessionsHTMLParser(HTMLParser):
     def __init__(self) -> None:
@@ -283,39 +266,32 @@ class SessionsHTMLParser(HTMLParser):
                 self._current_cinema["flicks_url"] = FLICKS_BASE_URL + href
                 self._current_cinema["slug"] = href.strip("/").split("/")[-1]
         if tag == "h4":
-            self._in_h4 = True
-            self._text_buf = []
+            self._in_h4 = True; self._text_buf = []
         elif tag == "small" and "cinema-address" in cls:
-            self._in_address = True
-            self._text_buf = []
+            self._in_address = True; self._text_buf = []
         elif tag == "a" and "times-calendar-times__button" in cls:
             self._in_session_link = True
             optlabel = attr_map.get("data-optlabel", "")
             time_24h = ""
             m = re.search(r"(\d{2}:\d{2}(?::\d{2})?)$", optlabel)
-            if m:
-                time_24h = m.group(1)[:5]
-            self._current_session = {"booking_url": attr_map.get("href", ""),
-                                     "time_display": "", "time_24h": time_24h, "formats": []}
+            if m: time_24h = m.group(1)[:5]
+            self._current_session = {"booking_url": attr_map.get("href", ""), "time_display": "",
+                                     "time_24h": time_24h, "formats": []}
         elif self._in_session_link and tag == "span":
             if "times-calendar-times__el__time" in cls:
-                self._in_time_span = True
-                self._text_buf = []
+                self._in_time_span = True; self._text_buf = []
             elif "times-calendar-times__el__label" in cls:
                 self._in_label_span = True
             elif self._in_label_span:
-                self._in_label_inner_span = True
-                self._text_buf = []
+                self._in_label_inner_span = True; self._text_buf = []
 
     def handle_endtag(self, tag):
         if not self._in_article or self._current_cinema is None:
             return
         if tag == "h4" and self._in_h4:
-            self._current_cinema["name"] = "".join(self._text_buf).strip()
-            self._in_h4 = False
+            self._current_cinema["name"] = "".join(self._text_buf).strip(); self._in_h4 = False
         elif tag == "small" and self._in_address:
-            self._current_cinema["address"] = "".join(self._text_buf).strip()
-            self._in_address = False
+            self._current_cinema["address"] = "".join(self._text_buf).strip(); self._in_address = False
         elif tag == "span" and self._in_time_span:
             if self._current_session is not None:
                 self._current_session["time_display"] = "".join(self._text_buf).strip()
@@ -330,27 +306,24 @@ class SessionsHTMLParser(HTMLParser):
         elif tag == "a" and self._in_session_link:
             if self._current_session is not None:
                 self._current_cinema["sessions"].append(self._current_session)
-            self._current_session = None
-            self._in_session_link = False
+            self._current_session = None; self._in_session_link = False
         elif tag == "article":
             self._article_depth -= 1
             if self._article_depth <= 0:
                 self.cinemas.append(self._current_cinema)
-                self._current_cinema = None
-                self._in_article = False
+                self._current_cinema = None; self._in_article = False
 
     def handle_data(self, data):
         if (self._in_h4 or self._in_address or self._in_time_span or self._in_label_inner_span):
             self._text_buf.append(data)
 
 
-# ─────────────────────── HTTP & fetch helpers (unchanged) ───────────────────────
+# ─── HTTP & fetch helpers (unchanged) ───────────────────────────────────────
 
 def http_get(url, headers=None, timeout=15, retries=3, skip_long_429=True,
              cooldown_429=DEFAULT_COOLDOWN_SECONDS) -> str:
     req_headers = {"User-Agent": USER_AGENT}
-    if headers:
-        req_headers.update(headers)
+    if headers: req_headers.update(headers)
     for attempt in range(retries + 1):
         req = urllib.request.Request(url, headers=req_headers)
         try:
@@ -365,22 +338,23 @@ def http_get(url, headers=None, timeout=15, retries=3, skip_long_429=True,
                 ra = exc.headers.get("Retry-After")
                 if exc.code == 429:
                     wait_s = max(cooldown_429, float(ra)) if (ra and ra.isdigit()) else cooldown_429
-                    print(f"[cooldown] HTTP 429 on {urllib.parse.urlparse(url).path}; "
-                          f"waiting {wait_s:.0f}s before retry ({attempt + 1}/{retries})...", file=sys.stderr)
+                    log(f"HTTP 429 on {urllib.parse.urlparse(url).path}; waiting {wait_s:.0f}s "
+                        f"before retry ({attempt + 1}/{retries})", level="WARN", err=True)
                 else:
                     wait_s = 1.2 * (2 ** attempt)
-                time.sleep(wait_s)
-                continue
+                time.sleep(wait_s); continue
             raise
     raise RuntimeError(f"Exhausted retries for {url}")
 
 
 def fetch_movie_and_regions(movie_slug):
     page_url = f"{FLICKS_BASE_URL}/movie/{movie_slug}/"
+    log(f"fetching movie page {page_url}")
     try:
         page_html = http_get(page_url)
     except urllib.error.HTTPError as exc:
         if exc.code == 429:
+            log(f"movie page 429 — using fallback region catalog", level="WARN", err=True)
             return ({"title": movie_slug.title(), "release_date": "24 December 2026", "url": page_url},
                     [Region(group=g, slug=s, name=n) for g, s, n in FALLBACK_REGIONS])
         raise
@@ -402,6 +376,7 @@ def fetch_movie_and_regions(movie_slug):
             regions.append(Region(group=group_name, slug=slug, name=html_lib.unescape(name_raw).strip()))
     if not regions:
         regions = [Region(group=g, slug=s, name=n) for g, s, n in FALLBACK_REGIONS]
+    log(f"movie '{movie_title}' ({release_date}); discovered {len(regions)} regions")
     return {"title": movie_title, "release_date": release_date, "url": page_url}, regions
 
 
@@ -446,7 +421,7 @@ def parse_movie_input(raw):
         parsed = urllib.parse.urlparse(val)
         host = (parsed.hostname or "").lower()
         if host not in ("www.flicks.co.uk", "flicks.co.uk"):
-            raise ValueError(f"Only flicks.co.uk/movie/<slug>/ URLs are allowed: {raw}")
+            raise ValueError(f"Only flicks.co.uk/movie/<slug>/ URLs allowed: {raw}")
         m = re.match(r"^/movie/([a-z0-9-]+)/?$", parsed.path.lower())
         if not m:
             raise ValueError(f"Expected flicks.co.uk/movie/<slug>/ URL: {raw}")
@@ -461,13 +436,11 @@ def slug_to_title(slug): return " ".join(w.capitalize() for w in slug.split("-")
 
 
 def extract_postcode(address):
-    m = POSTCODE_RE.search(address)
-    return m.group(1).upper() if m else ""
+    m = POSTCODE_RE.search(address); return m.group(1).upper() if m else ""
 
 
 def extract_showtime_id(booking_url):
-    m = SHOWTIME_ID_RE.search(booking_url)
-    return m.group(1) if m else ""
+    m = SHOWTIME_ID_RE.search(booking_url); return m.group(1) if m else ""
 
 
 def to_24h(time_display, fallback_24h):
@@ -490,21 +463,21 @@ def format_time_12h(time_24h):
     return f"{hour}:{minute} {ampm}"
 
 
-# ─────────────────────── Cineworld OCAPI (unchanged) ───────────────────────
+# ─── Cineworld OCAPI (unchanged) ────────────────────────────────────────────
 
 def fetch_cineworld_guest_token(sample_showtime_id="103-123223"):
+    log(f"fetching Cineworld guest token via {CINEWORLD_WEB_BASE}/order/showtimes/{sample_showtime_id}/seats")
     seat_page = f"{CINEWORLD_WEB_BASE}/order/showtimes/{sample_showtime_id}/seats"
     page_html = http_get(seat_page, headers={
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "en-GB,en;q=0.9"})
     m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', page_html, re.S)
-    if not m:
-        raise RuntimeError("Could not locate __NEXT_DATA__ on Cineworld guest seat page")
+    if not m: raise RuntimeError("Could not locate __NEXT_DATA__ on Cineworld guest seat page")
     next_data = json.loads(m.group(1))
     token = (next_data.get("props", {}).get("pageProps", {})
              .get("environment", {}).get("gasToken", ""))
-    if not token:
-        raise RuntimeError("gasToken missing from Cineworld guest __NEXT_DATA__")
+    if not token: raise RuntimeError("gasToken missing from Cineworld guest __NEXT_DATA__")
+    log("Cineworld guest token obtained")
     return token
 
 
@@ -543,22 +516,26 @@ def resolve_ocapi_film(target, films):
 def extract_via_cineworld_ocapi(movie_plans, target_regions, guest_token, workers=6):
     region_by_slug = {r.slug: r for r in target_regions}
     all_regions_by_slug = {s: Region(group=g, slug=s, name=n) for g, s, n in FALLBACK_REGIONS}
+    log("[discovery] fetching Cineworld OCAPI /sites + /films")
     sites_resp = cineworld_ocapi_get("/ocapi/v1/sites", guest_token)
     films_resp = cineworld_ocapi_get("/ocapi/v1/films", guest_token)
     films = films_resp.get("films", [])
+    log(f"[discovery] {len(films)} OCAPI films available; resolving target plans")
     film_id_to_plan = {}
     for plan in movie_plans:
         matched = resolve_ocapi_film(plan, films)
         fid = (matched or {}).get("id") or plan.cineworld_film_id
         if not fid and plan.flicks_slug == DEFAULT_MOVIE_SLUG:
             fid = DEFAULT_KING_FILM_ID
-        if not fid: continue
+        if not fid:
+            log(f"[discovery] no OCAPI match for '{plan.title}'", level="WARN", err=True); continue
+        ocapi_title = (matched or {}).get("title", {}).get("text") or ""
+        log(f"[discovery] matched '{plan.title}' -> OCAPI film {fid}" + (f" ('{ocapi_title}')" if ocapi_title else ""))
         film_id_to_plan[fid] = TrackedMovieTarget(
-            title=plan.title or (matched or {}).get("title", {}).get("text") or slug_to_title(plan.flicks_slug),
+            title=plan.title or ocapi_title or slug_to_title(plan.flicks_slug),
             flicks_slug=plan.flicks_slug, flicks_url=plan.flicks_url,
             cineworld_film_id=fid, target_dates=plan.target_dates)
-    if not film_id_to_plan:
-        return []
+    if not film_id_to_plan: return []
     site_meta = {}; filtered_site_ids = []
     for s in sites_resp.get("sites", []):
         sid = s["id"]
@@ -572,7 +549,9 @@ def extract_via_cineworld_ocapi(movie_plans, target_regions, guest_token, worker
         if not reg_obj: continue
         site_meta[sid] = (s, reg_obj, addr, extract_postcode(addr))
         filtered_site_ids.append(sid)
+    log(f"[discovery] {len(filtered_site_ids)} Cineworld sites in selected regions")
     batches = [filtered_site_ids[i:i+5] for i in range(0, len(filtered_site_ids), 5)]
+    log(f"[discovery] fetching film-screening-dates in {len(batches)} batch(es)")
     date_to_sites = {}
     def fetch_batch_dates(batch):
         qs = "&".join(f"siteIds={urllib.parse.quote(x)}" for x in batch)
@@ -589,11 +568,13 @@ def extract_via_cineworld_ocapi(movie_plans, target_regions, guest_token, worker
                         st_id = st_site.get("siteId")
                         if st_id in site_meta:
                             date_to_sites.setdefault(dt, []).append(st_id)
+    log(f"[discovery] {len(date_to_sites)} business date(s) with matching screenings")
     session_tasks = []
     for dt, sids in date_to_sites.items():
         unique_sids = list(dict.fromkeys(sids))
         for i in range(0, len(unique_sids), 5):
             session_tasks.append((dt, unique_sids[i:i+5]))
+    log(f"[discovery] fetching showtimes for {len(session_tasks)} date×site batch(es)")
     dedup = {}
     def fetch_batch_shows(task):
         dt, batch = task
@@ -636,6 +617,7 @@ def extract_via_cineworld_ocapi(movie_plans, target_regions, guest_token, worker
                         time_display=time_display, time_24h=time_24h, formats=formats,
                         booking_url=booking_url, showtime_id=st["id"],
                         flicks_cinema_url=f"{FLICKS_BASE_URL}/cinema/{cinema_slug}/")
+    log(f"[discovery] OCAPI discovery complete: {len(dedup)} unique showtime(s)")
     return sorted(dedup.values(),
                   key=lambda s: (s.date, s.movie_title, s.region_group, s.region_name, s.cinema_name, s.time_24h))
 
@@ -679,148 +661,37 @@ def fetch_showtime_seat_stats(showtime_id, guest_token, include_layout=False, re
         screen_id=screen_id, seat_layout=layout_data)
 
 
-# ─────────────────────── store: keys + serialisation ───────────────────────
+# ─── store helpers ──────────────────────────────────────────────────────────
 
 def showtime_storage_key(s: Showtime) -> str:
     return f"{s.movie_slug}|{s.cinema_slug}|{s.date}|{s.time_24h}|{s.booking_url}"
 
 
-def _dict_to_seat_stats(raw):
-    if not isinstance(raw, dict): return None
-    sid = str(raw.get("showtime_id") or raw.get("showtimeId") or "")
-    if not sid: return None
-    house = int(raw.get("house_seats", raw.get("houseSeats", 0)) or 0)
-    broken = int(raw.get("broken_seats", raw.get("brokenSeats", 0)) or 0)
-    reserved = int(raw.get("reserved_seats", raw.get("reservedSeats", 0)) or 0)
-    blocked = raw.get("blocked_seats", raw.get("blockedSeats"))
-    if blocked is None: blocked = house + broken + reserved
-    return SeatStats(
-        showtime_id=sid,
-        total_seats=int(raw.get("total_seats", raw.get("totalSeats", 0)) or 0),
-        sold_seats=int(raw.get("sold_seats", raw.get("soldSeats", 0)) or 0),
-        available_seats=int(raw.get("available_seats", raw.get("availableSeats", 0)) or 0),
-        reserved_seats=reserved, house_seats=house, broken_seats=broken, blocked_seats=int(blocked),
-        status_counts=dict(raw.get("status_counts") or raw.get("statusCounts") or {}),
-        occupancy_pct=float(raw.get("occupancy_pct", raw.get("occupancyPct", 0.0)) or 0.0),
-        is_sold_out=bool(raw.get("is_sold_out", raw.get("isSoldOut", False))),
-        screen_id=str(raw.get("screen_id") or raw.get("screenId") or ""),
-        seat_layout=raw.get("seat_layout") or raw.get("seatLayout"))
+def upsert_showtimes_into_store(store_by_key, discovered):
+    """Fresh build — no preservation, since seats are always re-fetched."""
+    appended = updated = 0
+    for s in discovered:
+        key = showtime_storage_key(s)
+        s.matched_regions = list(dict.fromkeys(s.matched_regions))
+        store_by_key[key] = s
+        if key in store_by_key: updated += 1
+        else: appended += 1
+    return appended, updated
 
 
-def _dict_to_showtime(raw):
-    if not isinstance(raw, dict): return None
-    booking_url = str(raw.get("booking_url") or raw.get("bookingUrl") or "")
-    if not booking_url: return None
-    return Showtime(
-        movie_title=str(raw.get("movie_title") or raw.get("movieTitle") or ""),
-        movie_slug=str(raw.get("movie_slug") or raw.get("movieSlug") or ""),
-        cineworld_film_id=str(raw.get("cineworld_film_id") or raw.get("cineworldFilmId") or ""),
-        region_group=str(raw.get("region_group") or raw.get("regionGroup") or ""),
-        region_name=str(raw.get("region_name") or raw.get("regionName") or ""),
-        region_slug=str(raw.get("region_slug") or raw.get("regionSlug") or ""),
-        matched_regions=list(raw.get("matched_regions") or raw.get("matchedRegions") or []),
-        cinema_name=str(raw.get("cinema_name") or raw.get("cinemaName") or ""),
-        cinema_slug=str(raw.get("cinema_slug") or raw.get("cinemaSlug") or ""),
-        address=str(raw.get("address") or ""), postcode=str(raw.get("postcode") or ""),
-        date=str(raw.get("date") or ""),
-        time_display=str(raw.get("time_display") or raw.get("timeDisplay") or ""),
-        time_24h=str(raw.get("time_24h") or raw.get("time24h") or ""),
-        formats=list(raw.get("formats") or []), booking_url=booking_url,
-        showtime_id=str(raw.get("showtime_id") or raw.get("showtimeId") or extract_showtime_id(booking_url)),
-        flicks_cinema_url=str(raw.get("flicks_cinema_url") or raw.get("flicksCinemaUrl") or ""),
-        seat_stats=_dict_to_seat_stats(raw.get("seat_stats") or raw.get("seatStats")),
-        showtimes_updated_at=str(raw.get("showtimes_updated_at") or raw.get("showtimesUpdatedAt") or ""),
-        seat_stats_updated_at=str(raw.get("seat_stats_updated_at") or raw.get("seatStatsUpdatedAt") or ""))
+def sorted_store_showtimes(store_by_key):
+    return sorted(store_by_key.values(),
+                  key=lambda s: (s.date, s.movie_title, s.region_group, s.region_name, s.cinema_name, s.time_24h))
 
 
-def load_existing_store(path):
-    """Legacy loader for a single aggregate showtimes.json."""
-    store = {}
-    if not path or not os.path.exists(path): return store
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            raw = json.load(f)
-        items = []
-        if isinstance(raw, dict):
-            if isinstance(raw.get("showtimes"), list): items = raw["showtimes"]
-            elif isinstance(raw.get("showtimesById"), dict): items = list(raw["showtimesById"].values())
-        elif isinstance(raw, list):
-            items = raw
-        for item in items:
-            st = _dict_to_showtime(item)
-            if st: store[showtime_storage_key(st)] = st
-    except Exception as exc:
-        print(f"[warn] Could not read existing JSON store '{path}': {exc}", file=sys.stderr)
-    return store
-
-
-# ─────────────────────── NEW: per-date store load/save ───────────────────────
-
-def load_store_from_date_files(output_dir: str) -> Dict[str, Showtime]:
-    """Rebuild the in-memory store from data/ddmmyyyy.json files."""
-    store: Dict[str, Showtime] = {}
-    out = Path(output_dir)
-    if not out.exists(): return store
-    for path in sorted(out.iterdir()):
-        if not DATE_FILE_RE.match(path.name): continue
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except Exception as exc:
-            print(f"[warn] Could not load {path.name}: {exc}", file=sys.stderr); continue
-        dt = data.get("date", "")
-        if not dt: continue
-        gen = data.get("generated_at", "")
-        for movie_title, movie_data in (data.get("movies") or {}).items():
-            slug = movie_data.get("slug", "")
-            for entry in movie_data.get("showtimes") or []:
-                booking_url = entry.get("booking_url", "")
-                if not booking_url: continue
-                seat_data = entry.get("seats") or {}
-                st_seat = None
-                if seat_data:
-                    sid = entry.get("showtime_id", "")
-                    house = int(seat_data.get("house", 0) or 0)
-                    broken = int(seat_data.get("broken", 0) or 0)
-                    reserved = int(seat_data.get("reserved", 0) or 0)
-                    st_seat = SeatStats(
-                        showtime_id=sid,
-                        total_seats=int(seat_data.get("total", 0) or 0),
-                        sold_seats=int(seat_data.get("sold", 0) or 0),
-                        available_seats=int(seat_data.get("available", 0) or 0),
-                        reserved_seats=reserved, house_seats=house, broken_seats=broken,
-                        blocked_seats=house + broken + reserved,
-                        occupancy_pct=float(seat_data.get("occupancy_pct", 0.0) or 0.0),
-                        is_sold_out=bool(seat_data.get("sold_out", False)))
-                region = entry.get("region", "")
-                st = Showtime(
-                    movie_title=movie_title, movie_slug=slug,
-                    cineworld_film_id=entry.get("film_id", ""),
-                    region_name=region,
-                    matched_regions=[region] if region else [],
-                    cinema_name=entry.get("cinema", ""),
-                    cinema_slug=entry.get("cinema_slug", ""),
-                    postcode=entry.get("postcode", ""),
-                    date=dt,
-                    time_display=entry.get("time_display", ""),
-                    time_24h=entry.get("time", ""),
-                    formats=list(entry.get("formats") or []),
-                    booking_url=booking_url,
-                    showtime_id=entry.get("showtime_id", ""),
-                    seat_stats=st_seat,
-                    showtimes_updated_at=gen,
-                    seat_stats_updated_at=gen if st_seat else "")
-                store[showtime_storage_key(st)] = st
-    return store
-
+# ─── per-date file writer ───────────────────────────────────────────────────
 
 def write_per_date_files(
     output_dir: str,
     showtimes: List[Showtime],
     target_dates: Set[str],
-    include_film_ids: bool = False,
     prune: bool = True,
 ) -> List[str]:
-    """Write a compact per-date JSON file for every date in target_dates with shows."""
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
 
@@ -838,6 +709,7 @@ def write_per_date_files(
         for s in shows: by_movie[s.movie_title].append(s)
 
         movies_out: Dict[str, Any] = {}
+        seats_done = 0
         for movie_title, movie_shows in by_movie.items():
             slug = movie_shows[0].movie_slug
             entries = []
@@ -856,26 +728,17 @@ def write_per_date_files(
                 if s.seat_stats:
                     st = s.seat_stats
                     entry["seats"] = {
-                        "sold": st.sold_seats,
-                        "available": st.available_seats,
-                        "total": st.total_seats,
-                        "house": st.house_seats,
-                        "broken": st.broken_seats,
-                        "reserved": st.reserved_seats,
-                        "occupancy_pct": st.occupancy_pct,
-                        "sold_out": st.is_sold_out,
+                        "sold": st.sold_seats, "available": st.available_seats,
+                        "total": st.total_seats, "house": st.house_seats,
+                        "broken": st.broken_seats, "reserved": st.reserved_seats,
+                        "occupancy_pct": st.occupancy_pct, "sold_out": st.is_sold_out,
                     }
-                if include_film_ids and s.cineworld_film_id:
-                    entry["film_id"] = s.cineworld_film_id
+                    seats_done += 1
                 entries.append(entry)
             movies_out[movie_title] = {"slug": slug, "showtimes": entries}
 
-        payload = {
-            "date": dt,
-            "generated_at": generated,
-            "cinema_chain": "Cineworld",
-            "movies": movies_out,
-        }
+        payload = {"date": dt, "generated_at": generated,
+                   "cinema_chain": "Cineworld", "movies": movies_out}
         yyyy, mm, dd = dt.split("-")
         fname = f"{dd}{mm}{yyyy}.json"
         fpath = out / fname
@@ -883,103 +746,55 @@ def write_per_date_files(
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(payload, f, separators=(",", ":"), ensure_ascii=False)
         os.replace(tmp, fpath)
+        size = fpath.stat().st_size
         written.append(fname)
+        log(f"[write] {fname:<16s} {len(shows):>5d} shows · {seats_done:>5d} with seats · {size:>6d} B")
 
     if prune:
         keep = set(written)
-        for p in out.iterdir():
+        for p in sorted(out.iterdir()):
             if not DATE_FILE_RE.match(p.name): continue
             if p.name not in keep:
                 try:
-                    p.unlink()
-                    print(f"[prune] removed stale date file {p.name}")
+                    p.unlink(); log(f"[prune] removed {p.name}")
                 except OSError as exc:
-                    print(f"[warn] could not prune {p.name}: {exc}", file=sys.stderr)
+                    log(f"could not prune {p.name}: {exc}", level="WARN", err=True)
 
     index_payload = {
-        "updated_at": generated,
-        "cinema_chain": "Cineworld",
-        "dates": [
-            {"date": dt,
-             "file": f"{dt.split('-')[2]}{dt.split('-')[1]}{dt.split('-')[0]}.json"}
-            for dt in sorted(by_date.keys())
-        ],
+        "updated_at": generated, "cinema_chain": "Cineworld",
+        "dates": [{"date": dt,
+                   "file": f"{dt.split('-')[2]}{dt.split('-')[1]}{dt.split('-')[0]}.json"}
+                  for dt in sorted(by_date.keys())],
     }
-    idx_tmp = out / "index.json.tmp"
-    idx_tmp.write_text(json.dumps(index_payload, indent=2), encoding="utf-8")
-    os.replace(idx_tmp, out / "index.json")
+    idx = out / "index.json"
+    tmp = out / "index.json.tmp"
+    tmp.write_text(json.dumps(index_payload, indent=2), encoding="utf-8")
+    os.replace(tmp, idx)
+    log(f"[write] index.json       {len(written)} date file(s)")
     return written
 
 
-# ─────────────────────── upsert / sort (unchanged) ───────────────────────
-
-def upsert_showtimes_into_store(store_by_key, discovered, refresh_seats=False):
-    now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    appended = updated = 0
-    stats_by_sid = {}
-    if not refresh_seats:
-        for existing in store_by_key.values():
-            if existing.showtime_id and existing.seat_stats:
-                stats_by_sid[existing.showtime_id] = (existing.seat_stats, existing.seat_stats_updated_at)
-    for s in discovered:
-        key = showtime_storage_key(s)
-        prev = store_by_key.get(key)
-        merged_regions = list(dict.fromkeys((prev.matched_regions if prev else []) + s.matched_regions))
-        preserved_stats = None; preserved_stats_at = ""
-        if not refresh_seats:
-            if prev and prev.seat_stats:
-                preserved_stats = prev.seat_stats; preserved_stats_at = prev.seat_stats_updated_at
-            elif s.showtime_id and s.showtime_id in stats_by_sid:
-                preserved_stats, preserved_stats_at = stats_by_sid[s.showtime_id]
-        s.matched_regions = merged_regions
-        s.showtimes_updated_at = now_iso
-        if preserved_stats:
-            s.seat_stats = preserved_stats; s.seat_stats_updated_at = preserved_stats_at
-        store_by_key[key] = s
-        if prev: updated += 1
-        else: appended += 1
-    return appended, updated
-
-
-def sorted_store_showtimes(store_by_key):
-    return sorted(store_by_key.values(),
-                  key=lambda s: (s.date, s.movie_title, s.region_group, s.region_name, s.cinema_name, s.time_24h))
-
-
-# ─────────────────────── seat fetching loop (with checkpoint hook) ───────────────────────
+# ─── seat fetching (always refresh, per-wave checkpoint, verbose) ──────────
 
 def fetch_seats_with_cooldown(
     store_by_key: Dict[str, Showtime],
     target_showtimes: List[Showtime],
-    json_path: str,
-    movie_meta: Dict[str, str],
-    movie_plans: List[TrackedMovieTarget],
     workers: int = 6,
     include_layouts: bool = False,
-    refresh_seats: bool = False,
     cooldown_seconds: float = DEFAULT_COOLDOWN_SECONDS,
     checkpoint_fn: Optional[Callable[[], None]] = None,
 ) -> None:
-    stats_by_id: Dict[str, Tuple[SeatStats, str]] = {}
-    if not refresh_seats:
-        for s in store_by_key.values():
-            if s.showtime_id and s.seat_stats:
-                stats_by_id[s.showtime_id] = (s.seat_stats, s.seat_stats_updated_at)
-
     pending_ids: List[str] = []
     seen_ids: Set[str] = set()
+    id_to_showtime: Dict[str, Showtime] = {}
     for s in target_showtimes:
         sid = s.showtime_id
         if not sid or sid in seen_ids: continue
-        seen_ids.add(sid)
-        if not refresh_seats and (s.seat_stats is not None or sid in stats_by_id): continue
+        seen_ids.add(sid); id_to_showtime[sid] = s
         pending_ids.append(sid)
 
-    skipped = len(seen_ids) - len(pending_ids)
-    total_pending = len(pending_ids)
-    if skipped > 0:
-        print(f"[seats] skipping {skipped} showtime(s) already stored with seats; "
-              f"{total_pending} leftover to fetch.")
+    total = len(pending_ids)
+    log(f"[seats] {total} showtime(s) queued for fresh seat fetch (always-refresh mode)")
     if not pending_ids: return
 
     guest_token = fetch_cineworld_guest_token(pending_ids[0])
@@ -989,9 +804,7 @@ def fetch_seats_with_cooldown(
         if checkpoint_fn:
             try: checkpoint_fn()
             except Exception as exc:
-                print(f"[warn] checkpoint failed: {exc}", file=sys.stderr)
-        else:
-            write_json(json_path, movie_meta, movie_plans, sorted_store_showtimes(store_by_key))
+                log(f"checkpoint failed: {exc}", level="WARN", err=True)
 
     while pending_ids:
         wave_num += 1
@@ -1000,8 +813,9 @@ def fetch_seats_with_cooldown(
         consecutive_429 = 0
         aborted_wave = False
         wave_loaded = 0
-        print(f"[seats] wave {wave_num}: fetching {len(wave_ids)} showtime(s) "
-              f"({loaded_total}/{total_pending} loaded so far)...")
+        log(f"[seats] wave {wave_num}: fetching {len(wave_ids)} showtime(s) — "
+            f"loaded {loaded_total}/{total} so far")
+
         with ThreadPoolExecutor(max_workers=min(workers, 4)) as pool:
             fut_map = {pool.submit(_fetch_one_seat_with_pacing, sid, guest_token, include_layouts): sid
                        for sid in wave_ids}
@@ -1009,38 +823,50 @@ def fetch_seats_with_cooldown(
                 sid = fut_map[fut]
                 if aborted_wave:
                     next_pending.append(sid); continue
+                st = id_to_showtime.get(sid)
                 try:
                     stats = fut.result()
                     consecutive_429 = 0
-                    now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-                    stats_by_id[sid] = (stats, now_iso)
-                    for st in store_by_key.values():
-                        if st.showtime_id == sid:
-                            st.seat_stats = stats; st.seat_stats_updated_at = now_iso
+                    for show in store_by_key.values():
+                        if show.showtime_id == sid:
+                            show.seat_stats = stats
                     wave_loaded += 1; loaded_total += 1
+                    if st:
+                        log(f"[seat]  ✓ {sid}  {st.movie_title:<28s} {st.date} {st.time_24h}  "
+                            f"{st.cinema_name[:34]:<34s}  {stats.sold_seats}/{stats.total_seats} "
+                            f"({stats.occupancy_pct}%)" + ("  [SOLD OUT]" if stats.is_sold_out else ""))
+                    else:
+                        log(f"[seat]  ✓ {sid}  {stats.sold_seats}/{stats.total_seats} ({stats.occupancy_pct}%)")
                 except urllib.error.HTTPError as exc:
                     if exc.code == 429:
                         next_pending.append(sid); consecutive_429 += 1
+                        log(f"[seat]  ✗ {sid}  HTTP 429 (consecutive {consecutive_429})",
+                            level="WARN", err=True)
                         if consecutive_429 >= 3: aborted_wave = True
                     elif exc.code in (401, 403):
                         next_pending.append(sid); aborted_wave = True
+                        log(f"[seat]  ✗ {sid}  HTTP {exc.code} (auth)", level="WARN", err=True)
                     elif exc.code in (500, 502, 503, 504):
                         next_pending.append(sid)
+                        log(f"[seat]  ✗ {sid}  HTTP {exc.code}", level="WARN", err=True)
                     else:
-                        print(f"[warn] seat stats skipped for {sid} (HTTP {exc.code})", file=sys.stderr)
+                        log(f"[seat]  ✗ {sid}  HTTP {exc.code} (skipped)", level="WARN", err=True)
                 except Exception as exc:
-                    print(f"[warn] seat stats retry queued for {sid}: {exc}", file=sys.stderr)
                     next_pending.append(sid)
+                    log(f"[seat]  ✗ {sid}  {exc}", level="WARN", err=True)
 
+        log(f"[seats] wave {wave_num}: loaded {wave_loaded} · "
+            f"total {loaded_total}/{total} · {len(next_pending)} retry-pending")
         checkpoint()
         pending_ids = list(dict.fromkeys(next_pending))
         if pending_ids:
             wait_s = max(1.0, cooldown_seconds)
-            print(f"[cooldown] rate-limited (wave loaded {wave_loaded}). "
-                  f"Checkpoint saved. Cooling {wait_s:.0f}s before retrying {len(pending_ids)} showtime(s)...")
+            log(f"[cooldown] rate-limited — sleeping {wait_s:.0f}s before retrying "
+                f"{len(pending_ids)} showtime(s)", level="WARN", err=True)
             time.sleep(wait_s)
             try: guest_token = fetch_cineworld_guest_token(pending_ids[0])
-            except Exception: pass
+            except Exception as exc:
+                log(f"token refresh failed: {exc}", level="WARN", err=True)
 
 
 def _fetch_one_seat_with_pacing(showtime_id, guest_token, include_layout):
@@ -1049,7 +875,7 @@ def _fetch_one_seat_with_pacing(showtime_id, guest_token, include_layout):
                                      include_layout=include_layout, retries=0)
 
 
-# ─────────────────────── showtime discovery (unchanged) ───────────────────────
+# ─── showtime discovery (unchanged) ─────────────────────────────────────────
 
 def extract_cineworld_showtimes(movie_plans, target_regions, workers=6, source="auto",
                                 cooldown_seconds=DEFAULT_COOLDOWN_SECONDS):
@@ -1059,14 +885,19 @@ def extract_cineworld_showtimes(movie_plans, target_regions, workers=6, source="
     elif movie_plans and movie_plans[0].title: movie_meta["title"] = movie_plans[0].title
     results: List[Showtime] = []
     use_cineworld_fallback = source == "cineworld"
+
     if not use_cineworld_fallback and movie_plans and target_regions:
-        try: _ = fetch_region_dates(first_slug, target_regions[0].slug)
+        try:
+            _ = fetch_region_dates(first_slug, target_regions[0].slug)
         except urllib.error.HTTPError as exc:
             if exc.code == 429:
-                print("[info] Flicks 429; switching to Cineworld Guest OCAPI...", file=sys.stderr)
+                log("Flicks rate-limited (429) — switching to Cineworld Guest OCAPI", level="WARN", err=True)
                 use_cineworld_fallback = True
             else: raise
+
     if not use_cineworld_fallback:
+        log(f"[flicks] resolving dates per movie×region "
+            f"({len(movie_plans)} movies × {len(target_regions)} regions)")
         tasks = []
         with ThreadPoolExecutor(max_workers=workers) as pool:
             future_map = {pool.submit(fetch_region_dates, plan.flicks_slug, reg.slug): (plan, reg)
@@ -1080,7 +911,9 @@ def extract_cineworld_showtimes(movie_plans, target_regions, workers=6, source="
                 except urllib.error.HTTPError as exc:
                     if exc.code == 429: use_cineworld_fallback = True
                 except Exception as exc:
-                    print(f"[warn] dates failed {plan.flicks_slug}/{reg.slug}: {exc}", file=sys.stderr)
+                    log(f"dates failed {plan.flicks_slug}/{reg.slug}: {exc}", level="WARN", err=True)
+        log(f"[flicks] {len(tasks)} movie×region×date task(s) to fetch")
+
         if not use_cineworld_fallback:
             dedup = {}
             with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -1093,7 +926,7 @@ def extract_cineworld_showtimes(movie_plans, target_regions, workers=6, source="
                         if exc.code == 429: use_cineworld_fallback = True
                         continue
                     except Exception as exc:
-                        print(f"[warn] sessions failed {plan.flicks_slug}/{reg.slug} {dt}: {exc}", file=sys.stderr)
+                        log(f"sessions failed {plan.flicks_slug}/{reg.slug} {dt}: {exc}", level="WARN", err=True)
                         continue
                     for cinema in cinemas:
                         if not is_cineworld_venue(cinema): continue
@@ -1119,6 +952,8 @@ def extract_cineworld_showtimes(movie_plans, target_regions, workers=6, source="
             if not use_cineworld_fallback:
                 results = sorted(dedup.values(),
                                  key=lambda s: (s.date, s.movie_title, s.region_group, s.region_name, s.cinema_name, s.time_24h))
+                log(f"[flicks] discovery complete: {len(results)} unique showtime(s)")
+
     if use_cineworld_fallback or not results:
         guest_token = fetch_cineworld_guest_token()
         results = extract_via_cineworld_ocapi(
@@ -1127,76 +962,22 @@ def extract_cineworld_showtimes(movie_plans, target_regions, workers=6, source="
     return movie_meta, results
 
 
-# ─────────────────────── legacy single-file + CSV + summary (unchanged) ───────────────────────
+# ─── legacy aggregate writer + CSV ──────────────────────────────────────────
 
-def build_movie_date_summary(showtimes):
-    by_movie = {}; by_movie_date = {}
-    for s in showtimes:
-        slug = s.movie_slug or "unknown"
-        m_entry = by_movie.setdefault(slug, {"movie_title": s.movie_title or slug, "movie_slug": slug,
-            "cineworld_film_id": s.cineworld_film_id, "dates": set(), "venues": set(), "shows_count": 0,
-            "seats_loaded_shows": 0, "total_seats": 0, "sold_seats": 0, "available_seats": 0,
-            "house_seats": 0, "broken_seats": 0, "reserved_other_seats": 0, "total_blocked_and_holds": 0})
-        md_entry = by_movie_date.setdefault(f"{slug}|{s.date}", {"movie_title": s.movie_title or slug,
-            "movie_slug": slug, "cineworld_film_id": s.cineworld_film_id, "date": s.date, "venues": set(),
-            "shows_count": 0, "seats_loaded_shows": 0, "total_seats": 0, "sold_seats": 0,
-            "available_seats": 0, "house_seats": 0, "broken_seats": 0, "reserved_other_seats": 0,
-            "total_blocked_and_holds": 0})
-        for entry in (m_entry, md_entry):
-            if s.cinema_slug: entry["venues"].add(s.cinema_slug)
-            entry["shows_count"] += 1
-            if s.seat_stats:
-                st = s.seat_stats
-                entry["seats_loaded_shows"] += 1
-                entry["total_seats"] += st.total_seats; entry["sold_seats"] += st.sold_seats
-                entry["available_seats"] += st.available_seats; entry["house_seats"] += st.house_seats
-                entry["broken_seats"] += st.broken_seats; entry["reserved_other_seats"] += st.reserved_seats
-                entry["total_blocked_and_holds"] += st.blocked_seats
-        if s.date: m_entry["dates"].add(s.date)
-    def finalize(entries, include_dates_list):
-        out = []
-        for e in entries:
-            tot = e["total_seats"]
-            row = {"movie_title": e["movie_title"], "movie_slug": e["movie_slug"],
-                   "cineworld_film_id": e["cineworld_film_id"], "venues_count": len(e["venues"]),
-                   "shows_count": e["shows_count"], "seats_loaded_shows": e["seats_loaded_shows"],
-                   "total_seats": tot, "sold_seats": e["sold_seats"], "available_seats": e["available_seats"],
-                   "house_seats": e["house_seats"], "broken_seats": e["broken_seats"],
-                   "reserved_other_seats": e["reserved_other_seats"],
-                   "total_blocked_and_holds": e["total_blocked_and_holds"],
-                   "sold_pct": round((e["sold_seats"] / tot) * 100, 1) if tot > 0 else 0.0}
-            if include_dates_list: row["dates"] = sorted(e["dates"])
-            else: row["date"] = e["date"]
-            out.append(row)
-        return out
-    return {"by_movie": sorted(finalize(list(by_movie.values()), True), key=lambda r: r["movie_title"]),
-            "by_movie_date": sorted(finalize(list(by_movie_date.values()), False), key=lambda r: (r["date"], r["movie_title"]))}
-
-
-def write_json(path, movie_meta, movie_plans, showtimes):
-    """Legacy single-file aggregate (used only when --no-split-by-date)."""
+def write_json_legacy(path, movie_meta, movie_plans, showtimes):
     total_seats = sum(s.seat_stats.total_seats for s in showtimes if s.seat_stats)
     total_sold = sum(s.seat_stats.sold_seats for s in showtimes if s.seat_stats)
     total_available = sum(s.seat_stats.available_seats for s in showtimes if s.seat_stats)
-    total_house = sum(s.seat_stats.house_seats for s in showtimes if s.seat_stats)
-    total_broken = sum(s.seat_stats.broken_seats for s in showtimes if s.seat_stats)
-    total_reserved = sum(s.seat_stats.reserved_seats for s in showtimes if s.seat_stats)
-    total_blocked = sum(s.seat_stats.blocked_seats for s in showtimes if s.seat_stats)
     seats_loaded = sum(1 for s in showtimes if s.seat_stats)
-    breakdowns = build_movie_date_summary(showtimes)
     payload = {
         "source": movie_meta["url"], "movie": movie_meta["title"],
         "movies_scanned": [asdict(p) for p in movie_plans],
         "release_date": movie_meta.get("release_date", ""),
         "extracted_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "total_showtimes": len(showtimes), "seats_loaded_shows": seats_loaded,
-        "seats_pending_shows": len(showtimes) - seats_loaded,
         "total_cinemas": len({s.cinema_name for s in showtimes}),
         "total_seats": total_seats, "total_sold_seats": total_sold,
-        "total_available_seats": total_available, "total_house_seats": total_house,
-        "total_broken_seats": total_broken, "total_reserved_other_seats": total_reserved,
-        "total_blocked_and_holds": total_blocked,
-        "by_movie": breakdowns["by_movie"], "by_movie_date": breakdowns["by_movie_date"],
+        "total_available_seats": total_available,
         "showtimes": [asdict(s) for s in showtimes],
     }
     parent = os.path.dirname(os.path.abspath(path))
@@ -1205,14 +986,15 @@ def write_json(path, movie_meta, movie_plans, showtimes):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2, ensure_ascii=False)
     os.replace(tmp, path)
+    log(f"[write] {path} (legacy aggregate)")
 
 
 def write_csv(path, showtimes):
-    fieldnames = ["movie_title","movie_slug","cineworld_film_id","region_group","region_name","region_slug",
-        "matched_regions","cinema_name","address","postcode","date","time_display","time_24h","formats",
+    fieldnames = ["movie_title","movie_slug","region_group","region_name",
+        "cinema_name","address","postcode","date","time_display","time_24h","formats",
         "showtime_id","total_seats","sold_seats","available_seats","house_seats","broken_seats",
-        "reserved_other_seats","total_blocked_and_holds","occupancy_pct","is_sold_out","booking_url",
-        "flicks_cinema_url"]
+        "reserved_other_seats","total_blocked_and_holds","occupancy_pct","is_sold_out",
+        "booking_url","flicks_cinema_url"]
     parent = os.path.dirname(os.path.abspath(path))
     if parent: os.makedirs(parent, exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8") as f:
@@ -1221,11 +1003,9 @@ def write_csv(path, showtimes):
             st = s.seat_stats
             writer.writerow({
                 "movie_title": s.movie_title, "movie_slug": s.movie_slug,
-                "cineworld_film_id": s.cineworld_film_id, "region_group": s.region_group,
-                "region_name": s.region_name, "region_slug": s.region_slug,
-                "matched_regions": " | ".join(s.matched_regions), "cinema_name": s.cinema_name,
-                "address": s.address, "postcode": s.postcode, "date": s.date,
-                "time_display": s.time_display, "time_24h": s.time_24h,
+                "region_group": s.region_group, "region_name": s.region_name,
+                "cinema_name": s.cinema_name, "address": s.address, "postcode": s.postcode,
+                "date": s.date, "time_display": s.time_display, "time_24h": s.time_24h,
                 "formats": " / ".join(s.formats), "showtime_id": s.showtime_id,
                 "total_seats": st.total_seats if st else "",
                 "sold_seats": st.sold_seats if st else "",
@@ -1237,9 +1017,10 @@ def write_csv(path, showtimes):
                 "occupancy_pct": st.occupancy_pct if st else "",
                 "is_sold_out": st.is_sold_out if st else "",
                 "booking_url": s.booking_url, "flicks_cinema_url": s.flicks_cinema_url})
+    log(f"[write] {path} ({len(showtimes)} rows)")
 
 
-# ─────────────────────── plan loading (unchanged) ───────────────────────
+# ─── plan loading ───────────────────────────────────────────────────────────
 
 def load_movie_plans_from_args(args):
     override_dates = None
@@ -1254,6 +1035,7 @@ def load_movie_plans_from_args(args):
                           os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "tracked-movies.json")):
             if os.path.exists(candidate): config_path = candidate; break
     if config_path:
+        log(f"[config] loading tracked-movies from {config_path}")
         with open(config_path, "r", encoding="utf-8") as cf: saved = json.load(cf)
         plans = []
         for item in saved:
@@ -1268,29 +1050,27 @@ def load_movie_plans_from_args(args):
         if plans: return plans
     if args.movies or args.movie_slug:
         raw_movies = args.movies if args.movies else [args.movie_slug]
-        film_ids = args.film_ids or []
         plans = []
-        for idx, raw in enumerate(raw_movies):
+        for raw in raw_movies:
             slug, url = parse_movie_input(raw)
-            fid = film_ids[idx].strip() if idx < len(film_ids) else (DEFAULT_KING_FILM_ID if slug == DEFAULT_MOVIE_SLUG else "")
             plans.append(TrackedMovieTarget(title=slug_to_title(slug), flicks_slug=slug, flicks_url=url,
-                cineworld_film_id=fid,
+                cineworld_film_id=DEFAULT_KING_FILM_ID if slug == DEFAULT_MOVIE_SLUG else "",
                 target_dates=override_dates if raw_dates is not None else [DEFAULT_TARGET_DATE]))
         return plans
+    log("[config] using built-in default tracked movies")
     return [TrackedMovieTarget(title=m["title"], flicks_slug=m["flicks_slug"], flicks_url=m["flicks_url"],
         cineworld_film_id=m["cineworld_film_id"],
         target_dates=override_dates if raw_dates is not None else list(m["target_dates"]))
         for m in DEFAULT_TRACKED_MOVIES]
 
 
-# ─────────────────────── main ───────────────────────
+# ─── main ───────────────────────────────────────────────────────────────────
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Cineworld UK showtimes tracker — per-date JSON output, filtered, no film IDs by default")
+        description="Cineworld UK showtimes tracker — per-date JSON, always-fresh, verbose live logs")
     parser.add_argument("--movie-slug", default=None)
     parser.add_argument("--movies", nargs="+")
-    parser.add_argument("--film-ids", nargs="+")
     parser.add_argument("--config")
     parser.add_argument("--all", action="store_true", help="Scan all UK cities/regions")
     parser.add_argument("--regions", nargs="+")
@@ -1301,26 +1081,31 @@ def main() -> None:
     parser.add_argument("--cooldown", type=float, default=DEFAULT_COOLDOWN_SECONDS)
     parser.add_argument("--source", choices=["auto", "flicks", "cineworld"], default="auto")
     parser.add_argument("--no-seats", action="store_true")
-    parser.add_argument("--refresh-seats", action="store_true")
     parser.add_argument("--include-layouts", action="store_true")
     parser.add_argument("--json", default=DEFAULT_JSON_PATH,
-                        help=f"Legacy aggregate JSON path (used only with --no-split-by-date; default: {DEFAULT_JSON_PATH})")
-    parser.add_argument("--csv", default=DEFAULT_CSV_PATH, help=f"CSV path (default: {DEFAULT_CSV_PATH})")
+                        help="Legacy aggregate JSON (only used with --no-split-by-date)")
+    parser.add_argument("--csv", default=DEFAULT_CSV_PATH)
     parser.add_argument("--list-regions", action="store_true")
-
-    # ─── NEW flags ───
-    parser.add_argument("--output-dir", default=DEFAULT_OUTPUT_DIR,
-                        help=f"Directory for per-date JSON files (default: {DEFAULT_OUTPUT_DIR})")
-    parser.add_argument("--no-split-by-date", dest="split_by_date", action="store_false", default=True,
-                        help="Disable per-date splitting — write a single legacy aggregate JSON")
-    parser.add_argument("--include-film-ids", action="store_true",
-                        help="Include Cineworld film IDs in the output (off by default)")
-    parser.add_argument("--no-prune", dest="prune", action="store_false", default=True,
-                        help="Do not delete stale per-date files from --output-dir")
-
+    parser.add_argument("--output-dir", default=DEFAULT_OUTPUT_DIR)
+    parser.add_argument("--no-split-by-date", dest="split_by_date", action="store_false", default=True)
+    parser.add_argument("--no-prune", dest="prune", action="store_false", default=True)
     args = parser.parse_args()
 
+    log("=" * 78)
+    log("Cineworld UK Tracker — starting")
+    log(f"  mode        : {'per-date files' if args.split_by_date else 'aggregate JSON'}")
+    log(f"  output_dir  : {args.output_dir}")
+    log(f"  workers     : {args.workers}")
+    log(f"  cooldown    : {args.cooldown:.0f}s on HTTP 429")
+    log(f"  source      : {args.source}")
+    log(f"  seats       : {'SKIPPED (--no-seats)' if args.no_seats else 'ALWAYS REFRESH'}")
+    log(f"  film IDs    : never in output")
+    log("=" * 78)
+
     movie_plans = load_movie_plans_from_args(args)
+    for p in movie_plans:
+        log(f"  movie       : {p.title:<40s} slug={p.flicks_slug}  dates={p.target_dates or 'ALL'}")
+
     _, all_regions = fetch_movie_and_regions(movie_plans[0].flicks_slug)
 
     if args.list_regions:
@@ -1339,90 +1124,81 @@ def main() -> None:
         selected = all_regions
 
     if not selected:
-        print("No matching regions. Use --list-regions.", file=sys.stderr); sys.exit(1)
-
-    movie_desc = ", ".join(p.title for p in movie_plans)
-    mode = "per-date files" if args.split_by_date else "aggregate JSON"
-    print(f"Mode: {mode}. Scanning {len(selected)} UK region(s) for "
-          f"{len(movie_plans)} movie(s) [{movie_desc}]"
-          f"{' → ' + args.output_dir if args.split_by_date else ''}...")
-
-    # ─── load existing state ───
-    if args.split_by_date:
-        store_by_key = load_store_from_date_files(args.output_dir)
-        if not store_by_key and os.path.exists(args.json):
-            print(f"[migrate] importing legacy state from {args.json}")
-            store_by_key = load_existing_store(args.json)
-    else:
-        store_by_key = load_existing_store(args.json)
-    prev_store_count = len(store_by_key)
+        log("no matching regions — use --list-regions", level="ERROR", err=True); sys.exit(1)
+    log(f"[regions] {len(selected)} selected:")
+    for r in selected:
+        log(f"  {r.group:<26s} | {r.slug:<28s} | {r.name}")
 
     t0 = time.time()
-    movie_meta, discovered_showtimes = extract_cineworld_showtimes(
+
+    # Fresh build — never load previous state (always refresh)
+    store_by_key: Dict[str, Showtime] = {}
+    log("[store] starting fresh (always-refresh mode — no state loaded)")
+
+    log("[discovery] beginning showtime discovery")
+    movie_meta, discovered = extract_cineworld_showtimes(
         movie_plans=movie_plans, target_regions=selected, workers=args.workers,
         source=args.source, cooldown_seconds=args.cooldown)
+    log(f"[discovery] total {len(discovered)} showtime(s) discovered")
 
-    appended, updated = upsert_showtimes_into_store(
-        store_by_key, discovered_showtimes, refresh_seats=args.refresh_seats)
-    print(f"[store] {prev_store_count} existing -> {len(store_by_key)} total "
-          f"(+{appended} appended, {updated} updated).")
+    appended, _ = upsert_showtimes_into_store(store_by_key, discovered)
+    log(f"[store] {len(store_by_key)} showtime(s) in store")
 
-    # ─── compute target_dates set ───
+    # Compute target dates
     target_dates_set: Set[str] = set()
     all_dates_mode = False
     for p in movie_plans:
         if p.target_dates: target_dates_set.update(p.target_dates)
         else: all_dates_mode = True
+    log(f"[dates] {'ALL discovered dates' if all_dates_mode else sorted(target_dates_set)}")
 
     def _resolve_target_dates(shows):
-        if all_dates_mode:
-            return {s.date for s in shows if s.date}
+        if all_dates_mode: return {s.date for s in shows if s.date}
         return target_dates_set
 
     def _checkpoint(final: bool = False):
         shows = sorted_store_showtimes(store_by_key)
         if args.split_by_date:
             write_per_date_files(
-                output_dir=args.output_dir,
-                showtimes=shows,
+                output_dir=args.output_dir, showtimes=shows,
                 target_dates=_resolve_target_dates(shows),
-                include_film_ids=args.include_film_ids,
                 prune=(final and args.prune))
         else:
-            write_json(args.json, movie_meta, movie_plans, shows)
+            write_json_legacy(args.json, movie_meta, movie_plans, shows)
 
-    _checkpoint()  # initial save (so partial run is observable)
+    log("[write] initial per-date snapshot (showtimes only, seats pending)")
+    _checkpoint()
 
     if not args.no_seats:
+        log("[seats] beginning fresh seat fetch for ALL showtime(s)")
         fetch_seats_with_cooldown(
             store_by_key=store_by_key,
             target_showtimes=sorted_store_showtimes(store_by_key),
-            json_path=args.json,
-            movie_meta=movie_meta,
-            movie_plans=movie_plans,
             workers=args.workers,
             include_layouts=args.include_layouts,
-            refresh_seats=args.refresh_seats,
             cooldown_seconds=args.cooldown,
             checkpoint_fn=_checkpoint)
+        log("[seats] seat fetch complete")
 
-    all_stored_showtimes = sorted_store_showtimes(store_by_key)
+    log("[write] final per-date snapshot (with seats + prune)")
     _checkpoint(final=True)
-    write_csv(args.csv, all_stored_showtimes)
+    write_csv(args.csv, sorted_store_showtimes(store_by_key))
 
+    all_shows = sorted_store_showtimes(store_by_key)
     elapsed = time.time() - t0
-    cinemas_count = len({s.cinema_name for s in all_stored_showtimes})
-    total_seats = sum(s.seat_stats.total_seats for s in all_stored_showtimes if s.seat_stats)
-    total_sold = sum(s.seat_stats.sold_seats for s in all_stored_showtimes if s.seat_stats)
-    total_free = sum(s.seat_stats.available_seats for s in all_stored_showtimes if s.seat_stats)
-    print(f"\nDone in {elapsed:.2f}s → {len(all_stored_showtimes)} showtimes across {cinemas_count} venues.")
+    cinemas_count = len({s.cinema_name for s in all_shows})
+    total_seats = sum(s.seat_stats.total_seats for s in all_shows if s.seat_stats)
+    total_sold = sum(s.seat_stats.sold_seats for s in all_shows if s.seat_stats)
+    total_free = sum(s.seat_stats.available_seats for s in all_shows if s.seat_stats)
+    log("=" * 78)
+    log(f"Done in {elapsed:.2f}s")
+    log(f"  showtimes : {len(all_shows)}")
+    log(f"  venues    : {cinemas_count}")
     if not args.no_seats:
-        print(f"Seat total: {total_sold} sold · {total_free} free · {total_seats} total.")
-    if args.split_by_date:
-        print(f"Per-date JSON: {args.output_dir}/")
-    else:
-        print(f"Aggregate JSON: {args.json}")
-    print(f"CSV: {args.csv}")
+        log(f"  seats     : {total_sold} sold · {total_free} free · {total_seats} total")
+    log(f"  output    : {args.output_dir}/" if args.split_by_date else f"  output    : {args.json}")
+    log(f"  csv       : {args.csv}")
+    log("=" * 78)
 
 
 if __name__ == "__main__":
