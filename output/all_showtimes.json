@@ -1,21 +1,9 @@
 {
   "movie": "King",
   "date": "2026-12-24",
-  "extracted_at_utc": "2026-12-02T09:11:09.429360+00:00",
+  "extracted_at_utc": "2026-12-02T09:14:18.870064+00:00",
   "total_showtimes": 5,
   "showtimes": [
-    {
-      "cinema": "Cineworld Barnsley",
-      "cinema_slug": "cineworld-barnsley",
-      "address": "The Glass Works, Barnsley S70 1GW",
-      "postcode": "S701GW",
-      "date": "2026-12-24",
-      "time_display": "7:30 pm",
-      "time": "19:30",
-      "formats": [],
-      "booking_url": "https://web.cineworld.co.uk/order/showtimes/119-81283/seats",
-      "flicks_cinema_url": "https://www.flicks.co.uk/cinema/cineworld-barnsley/"
-    },
     {
       "cinema": "Cineworld York",
       "cinema_slug": "cineworld-york",
@@ -27,6 +15,18 @@
       "formats": [],
       "booking_url": "https://web.cineworld.co.uk/order/showtimes/116-108422/seats",
       "flicks_cinema_url": "https://www.flicks.co.uk/cinema/cineworld-york/"
+    },
+    {
+      "cinema": "Cineworld Hull",
+      "cinema_slug": "cineworld-hull",
+      "address": "Kingswood Leisure Park, Hull HU7 3DB",
+      "postcode": "HU73DB",
+      "date": "2026-12-24",
+      "time_display": "7:30 pm",
+      "time": "19:30",
+      "formats": [],
+      "booking_url": "https://web.cineworld.co.uk/order/showtimes/040-186551/seats",
+      "flicks_cinema_url": "https://www.flicks.co.uk/cinema/cineworld-hull/"
     },
     {
       "cinema": "Cineworld Bradford",
@@ -53,16 +53,16 @@
       "flicks_cinema_url": "https://www.flicks.co.uk/cinema/cineworld-leeds/"
     },
     {
-      "cinema": "Cineworld Hull",
-      "cinema_slug": "cineworld-hull",
-      "address": "Kingswood Leisure Park, Hull HU7 3DB",
-      "postcode": "HU73DB",
+      "cinema": "Cineworld Barnsley",
+      "cinema_slug": "cineworld-barnsley",
+      "address": "The Glass Works, Barnsley S70 1GW",
+      "postcode": "S701GW",
       "date": "2026-12-24",
       "time_display": "7:30 pm",
       "time": "19:30",
       "formats": [],
-      "booking_url": "https://web.cineworld.co.uk/order/showtimes/040-186551/seats",
-      "flicks_cinema_url": "https://www.flicks.co.uk/cinema/cineworld-hull/"
+      "booking_url": "https://web.cineworld.co.uk/order/showtimes/119-81283/seats",
+      "flicks_cinema_url": "https://www.flicks.co.uk/cinema/cineworld-barnsley/"
     }
   ]
 }
