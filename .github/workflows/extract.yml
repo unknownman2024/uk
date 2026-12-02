@@ -1,4 +1,4 @@
-name: Exact Flicks -> Cineworld Showtimes
+name: Exact Flicks -> Cineworld Showtimes + HTML
 
 on:
   workflow_dispatch:
@@ -15,7 +15,7 @@ permissions:
 jobs:
   extract:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@v4
@@ -38,15 +38,20 @@ jobs:
       - name: Show results
         if: always()
         run: |
-          echo "=== Files ==="
+          echo "=== output/ ==="
           ls -lah output/ || true
+          echo "=== output/html/ ==="
+          ls -lah output/html/ || true
           echo "=== Summary ==="
           python - <<'PY'
           import json, pathlib
           for f in sorted(pathlib.Path("output").glob("*.json")):
               if f.name == "all_showtimes.json": continue
               d = json.loads(f.read_text())
-              print(f"{f.name:<22} {d['total_showtimes']:>4} showtimes")
+              html = pathlib.Path("output/html") / (f.stem + ".html")
+              size = html.stat().st_size if html.exists() else 0
+              print(f"{f.stem:<20} {d['total_showtimes']:>4} showtimes   "
+                    f"html={size:>8,}B")
           PY
 
       - name: Upload artifacts
@@ -54,7 +59,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: showtimes-${{ github.run_number }}
-          path: output/
+          path: |
+            output/*.json
+            output/html/*.html
           retention-days: 30
 
       - name: Commit back to repo
