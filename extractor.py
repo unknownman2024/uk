@@ -1,40 +1,41 @@
 #!/usr/bin/env python3
 """
-Flicks.co.uk -> Cineworld HTML extractor.
+Exact method: Flicks.co.uk -> Cineworld UK showtimes.
 
-Flow per location (north-yorkshire, london, east-yorkshire, west-yorkshire, south-yorkshire):
-  1. GET  https://www.flicks.co.uk/movie/times/king/{location}/
-  2. GET  https://www.flicks.co.uk/movie/sessions/king/2026-12-24/{location}/
-  3. Parse HTML -> find first cineworld URL
-  4. GET  that cineworld URL (same session/cookies)
-  5. Save body -> html/{location}.html
+3 HTTP calls + 1 HTML parser. See method table in docstring.
 """
 
-import html as ihtml
+from __future__ import annotations
+
+import argparse
+import json
 import re
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
+from html.parser import HTMLParser
 from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+from urllib.parse import quote
 
 import requests
-from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry
 
-# ---------------- CONFIG ----------------
-BASE       = "https://www.flicks.co.uk"
-MOVIE      = "king"
-DATE       = "2026-12-24"
-LOCATIONS  = [
+# ------------- CONFIG -------------
+BASE         = "https://www.flicks.co.uk"
+SLUG         = "king"
+DEFAULT_DATE = "2026-12-24"
+LOCATIONS    = [
     "north-yorkshire",
     "london",
     "east-yorkshire",
     "west-yorkshire",
     "south-yorkshire",
 ]
-OUT_DIR    = Path("html")
-TIMEOUT    = 30
-SLEEP      = 2.0          # polite delay between requests
-# ----------------------------------------
+OUT_DIR      = Path("output")
+TIMEOUT      = 30
+WORKERS      = 6
+# ----------------------------------
 
 HEADERS = {
     "User-Agent": (
@@ -42,144 +43,301 @@ HEADERS = {
         "AppleWebKit/537.36 (KHTML, like Gecko) "
         "Chrome/131.0.0.0 Safari/537.36"
     ),
-    "Accept": (
-        "text/html,application/xhtml+xml,application/xml;q=0.9,"
-        "image/avif,image/webp,*/*;q=0.8"
-    ),
-    "Accept-Language": "en-GB,en;q=0.9,en;q=0.8",
-    "Cache-Control": "no-cache",
-    "Pragma": "no-cache",
-    "Upgrade-Insecure-Requests": "1",
-    "Sec-Fetch-Dest": "document",
-    "Sec-Fetch-Mode": "navigate",
-    "Sec-Fetch-Site": "same-origin",
-    "Sec-Fetch-User": "?1",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-GB,en;q=0.9",
+    "Referer": f"{BASE}/movie/{SLUG}/",
 }
 
-# Matches web.cineworld.co.uk booking URLs found inside flicks HTML
-CINEWORLD_RE = re.compile(r"https?://(?:web\.)?cineworld\.co\.uk/[^\"'\s<>]+")
+POSTCODE_RE = re.compile(r"\b([A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2})\b", re.I)
 
 
+# ---------------- utils ----------------
 def log(loc: str, msg: str) -> None:
     print(f"[{loc:<16}] {msg}", flush=True)
 
 
-def make_session() -> requests.Session:
-    s = requests.Session()
-    retry = Retry(
-        total=3,
-        backoff_factor=1.5,
-        status_forcelist=[429, 500, 502, 503, 504],
-        allowed_methods=["GET"],
-    )
-    s.mount("https://", HTTPAdapter(max_retries=retry))
-    s.mount("http://",  HTTPAdapter(max_retries=retry))
-    s.headers.update(HEADERS)
-    return s
-
-
 def status_line(r: requests.Response) -> str:
     code = r.status_code
-    if code == 200:
-        tag = "success"
-    elif code == 403:
-        tag = "forbidden"
-    elif code == 404:
-        tag = "not found"
-    elif code == 429:
-        tag = "rate-limited"
-    elif 300 <= code < 400:
-        tag = "redirect"
-    elif 500 <= code < 600:
-        tag = "server error"
-    else:
-        tag = "other"
+    tag = (
+        "success"      if code == 200 else
+        "forbidden"    if code == 403 else
+        "not found"    if code == 404 else
+        "rate-limited" if code == 429 else
+        "redirect"     if 300 <= code < 400 else
+        "server error" if 500 <= code < 600 else
+        "other"
+    )
     return f"{code} {r.reason or ''} ({tag})".strip()
 
 
-def find_cineworld_url(html: str) -> str | None:
-    html = ihtml.unescape(html)
-    seen = []
-    for m in CINEWORLD_RE.finditer(html):
-        url = m.group(0).rstrip("\\/,.;")
-        if url not in seen:
-            seen.append(url)
-    return seen[0] if seen else None
+def geo_cookie(region: str) -> str:
+    payload = json.dumps(
+        {"gps": None, "region": region, "choice": "region"},
+        separators=(",", ":"),
+    )
+    return "geo=" + quote(payload, safe="")
 
 
-def run_location(session: requests.Session, loc: str) -> bool:
-    url_times    = f"{BASE}/movie/times/{MOVIE}/{loc}/"
-    url_sessions = f"{BASE}/movie/sessions/{MOVIE}/{DATE}/{loc}/"
-
-    # ---- HIT 1: movie/times ----
-    try:
-        r1 = session.get(url_times, timeout=TIMEOUT)
-        log(loc, f"hit 1 (times)    {url_times} -> {status_line(r1)}")
-    except Exception as e:
-        log(loc, f"hit 1 (times)    ERROR: {e}")
-        return False
-    time.sleep(SLEEP)
-
-    # ---- HIT 2: movie/sessions ----
-    try:
-        r2 = session.get(url_sessions, timeout=TIMEOUT)
-        log(loc, f"hit 2 (sessions) {url_sessions} -> {status_line(r2)}")
-    except Exception as e:
-        log(loc, f"hit 2 (sessions) ERROR: {e}")
-        return False
-
-    if r2.status_code != 200:
-        log(loc, "sessions page failed – skipping cineworld step")
-        return False
-
-    # ---- Parse cineworld URL ----
-    cw_url = find_cineworld_url(r2.text)
-    if not cw_url:
-        log(loc, "no cineworld URL found in flicks HTML")
-        return False
-    log(loc, f"cineworld url: {cw_url}")
-
-    time.sleep(SLEEP)
-
-    # ---- HIT 3: cineworld ----
-    try:
-        r3 = session.get(cw_url, timeout=TIMEOUT,
-                         headers={"Referer": url_sessions})
-        log(loc, f"hit 3 (cineworld) -> {status_line(r3)}")
-    except Exception as e:
-        log(loc, f"hit 3 (cineworld) ERROR: {e}")
-        return False
-
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out_file = OUT_DIR / f"{loc}.html"
-    try:
-        out_file.write_text(r3.text, encoding="utf-8", errors="replace")
-        log(loc, f"saved -> {out_file} ({len(r3.text):,} bytes)")
-        return r3.status_code == 200
-    except Exception as e:
-        log(loc, f"save ERROR: {e}")
-        return False
+def to_24h(display: str, fallback: str) -> str:
+    if fallback:
+        return fallback
+    m = re.match(r"(\d{1,2}):(\d{2})\s*(am|pm)", display.strip(), re.I)
+    if not m:
+        return display.strip()
+    h, mi, ap = int(m.group(1)), int(m.group(2)), m.group(3).lower()
+    if ap == "pm" and h != 12: h += 12
+    if ap == "am" and h == 12: h = 0
+    return f"{h:02d}:{mi:02d}"
 
 
+def find_postcode(addr: str) -> str:
+    m = POSTCODE_RE.search(addr)
+    return m.group(1).upper().replace(" ", "") if m else ""
+
+
+# ---------------- HTML parser ----------------
+class SessionsParser(HTMLParser):
+    """Parses one /movie/sessions/<slug>/<date>/region/ response."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.cinemas: List[Dict] = []
+        self._in_article = False
+        self._depth = 0
+        self._cur: Optional[Dict] = None
+        self._cur_sess: Optional[Dict] = None
+        self._mode: Optional[str] = None
+        self._buf: List[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        a = {k: (v or "") for k, v in attrs}
+        cls = a.get("class", "")
+
+        if tag == "article" and "timetable__article" in cls:
+            self._in_article = True
+            self._depth = 1
+            self._cur = {"name": "", "slug": "", "flicks_url": "",
+                         "address": "", "sessions": []}
+            return
+
+        if not self._in_article or self._cur is None:
+            return
+
+        if tag == "article":
+            self._depth += 1
+
+        if tag == "a" and not self._cur["flicks_url"]:
+            href = a.get("href", "")
+            if href.startswith("/cinema/"):
+                self._cur["flicks_url"] = BASE + href
+                self._cur["slug"] = href.strip("/").split("/")[-1]
+
+        if tag == "h4":
+            self._mode, self._buf = "name", []
+        elif tag == "small" and "cinema-address" in cls:
+            self._mode, self._buf = "address", []
+        elif tag == "a" and "times-calendar-times__button" in cls:
+            opt = a.get("data-optlabel", "")
+            m = re.search(r"(\d{2}:\d{2}(?::\d{2})?)$", opt)
+            self._cur_sess = {
+                "booking_url": a.get("href", ""),
+                "time_display": "",
+                "time_24h": m.group(1)[:5] if m else "",
+                "formats": [],
+            }
+            self._mode = "session"
+        elif self._mode == "session" and tag == "span":
+            if "times-calendar-times__el__time" in cls:
+                self._mode, self._buf = "session_time", []
+            elif "times-calendar-times__el__label" in cls:
+                self._mode = "session_label"
+            elif self._mode == "session_label":
+                self._mode, self._buf = "session_label_inner", []
+
+    def handle_endtag(self, tag):
+        if not self._in_article or self._cur is None:
+            return
+
+        if tag == "h4" and self._mode == "name":
+            self._cur["name"] = "".join(self._buf).strip()
+            self._mode = None
+        elif tag == "small" and self._mode == "address":
+            self._cur["address"] = "".join(self._buf).strip()
+            self._mode = None
+        elif tag == "span" and self._mode == "session_time":
+            if self._cur_sess is not None:
+                self._cur_sess["time_display"] = "".join(self._buf).strip()
+            self._mode = "session"
+        elif tag == "span" and self._mode == "session_label_inner":
+            v = "".join(self._buf).strip()
+            if v and self._cur_sess is not None:
+                self._cur_sess["formats"].append(v)
+            self._mode = "session_label"
+        elif tag == "span" and self._mode == "session_label":
+            self._mode = "session"
+        elif tag == "a" and self._cur_sess is not None:
+            self._cur["sessions"].append(self._cur_sess)
+            self._cur_sess = None
+            self._mode = None
+        elif tag == "article":
+            self._depth -= 1
+            if self._depth <= 0:
+                self.cinemas.append(self._cur)
+                self._cur = None
+                self._in_article = False
+                self._mode = None
+
+    def handle_data(self, data):
+        if self._mode in ("name", "address", "session_time", "session_label_inner"):
+            self._buf.append(data)
+
+
+# ---------------- exact method ----------------
+def session_headers(region: str) -> Dict[str, str]:
+    h = dict(HEADERS)
+    h["is-ajax-call"] = "yes"
+    h["Cookie"] = geo_cookie(region)
+    return h
+
+
+def fetch_dates(sess: requests.Session, region: str) -> List[str]:
+    url = f"{BASE}/movie/times/{SLUG}/{region}/"
+    r = sess.get(url, headers=session_headers(region), timeout=TIMEOUT)
+    log(region, f"step 1 GET {url} -> {status_line(r)}")
+    if r.status_code != 200:
+        return []
+    return list(dict.fromkeys(
+        re.findall(r'data-date="(\d{4}-\d{2}-\d{2})"', r.text)
+    ))
+
+
+def fetch_region_date(sess: requests.Session, region: str, date: str) -> List[Dict]:
+    url = f"{BASE}/movie/sessions/{SLUG}/{date}/region/"
+    r = sess.get(url, headers=session_headers(region), timeout=TIMEOUT)
+    log(region, f"step 2 GET {url} -> {status_line(r)}")
+    if r.status_code != 200:
+        return []
+    p = SessionsParser()
+    p.feed(r.text)
+    return p.cinemas
+
+
+def is_cineworld(c: Dict) -> bool:
+    if "cineworld" in c["name"].lower() or c["slug"].startswith("cineworld"):
+        return True
+    return any("cineworld.co.uk" in s["booking_url"].lower()
+               for s in c["sessions"])
+
+
+def process_region(
+    region: str,
+    date_override: Optional[str],
+    movie_title: str,
+) -> Tuple[str, List[Dict]]:
+    sess = requests.Session()
+    sess.headers.update(HEADERS)
+
+    dates = [date_override] if date_override else fetch_dates(sess, region)
+    if not dates:
+        log(region, "no dates available")
+        return region, []
+
+    all_shows: List[Dict] = []
+    seen = set()
+    for date in dates:
+        time.sleep(1.0)
+        cinemas = fetch_region_date(sess, region, date)
+        cine = [c for c in cinemas if is_cineworld(c)]
+        log(region, f"date {date} -> {len(cine)} cineworld venue(s)")
+        for c in cine:
+            pc = find_postcode(c["address"])
+            for s in c["sessions"]:
+                t24 = to_24h(s["time_display"], s["time_24h"])
+                key = (c["slug"] or c["name"], date, t24, s["booking_url"])
+                if key in seen:
+                    continue
+                seen.add(key)
+                all_shows.append({
+                    "cinema": c["name"],
+                    "cinema_slug": c["slug"],
+                    "address": c["address"],
+                    "postcode": pc,
+                    "date": date,
+                    "time_display": s["time_display"],
+                    "time": t24,
+                    "formats": s["formats"],
+                    "booking_url": s["booking_url"],
+                    "flicks_cinema_url": c["flicks_url"],
+                })
+    return region, all_shows
+
+
+# ---------------- CLI ----------------
 def main() -> int:
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    session = make_session()
-    results = {}
-    for loc in LOCATIONS:
-        print("─" * 70, flush=True)
-        try:
-            results[loc] = run_location(session, loc)
-        except Exception as e:
-            log(loc, f"unexpected ERROR: {e}")
-            results[loc] = False
-        time.sleep(SLEEP)
+    ap = argparse.ArgumentParser(description="Exact Flicks->Cineworld showtimes method")
+    ap.add_argument("--regions", nargs="+", default=LOCATIONS,
+                    help="Flicks region slugs (default: 5 Yorkshire+London)")
+    ap.add_argument("--date", default=None,
+                    help=f"Force date YYYY-MM-DD (default: discover; fallback {DEFAULT_DATE})")
+    ap.add_argument("--movie-slug", default=SLUG)
+    ap.add_argument("--movie-title", default="King")
+    ap.add_argument("--workers", type=int, default=WORKERS)
+    args = ap.parse_args()
 
-    print("─" * 70, flush=True)
-    ok = sum(1 for v in results.values() if v)
-    print(f"DONE: {ok}/{len(LOCATIONS)} locations successful", flush=True)
-    for loc, v in results.items():
-        print(f"  {'✅' if v else '❌'}  {loc}.html", flush=True)
-    return 0 if ok else 1
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    date_override = args.date or DEFAULT_DATE
+    print(f"Movie: {args.movie_title}  Date: {date_override}  Regions: {len(args.regions)}",
+          flush=True)
+
+    t0 = time.time()
+    combined: List[Dict] = []
+    results: Dict[str, int] = {}
+
+    with ThreadPoolExecutor(max_workers=args.workers) as pool:
+        futures = {
+            pool.submit(process_region, r, date_override, args.movie_title): r
+            for r in args.regions
+        }
+        for fut in as_completed(futures):
+            region = futures[fut]
+            try:
+                _, shows = fut.result()
+            except Exception as e:
+                log(region, f"ERROR: {e}")
+                results[region] = -1
+                continue
+            results[region] = len(shows)
+            payload = {
+                "region": region,
+                "movie": args.movie_title,
+                "movie_slug": args.movie_slug,
+                "date": date_override,
+                "extracted_at_utc": datetime.now(timezone.utc).isoformat(),
+                "total_showtimes": len(shows),
+                "showtimes": shows,
+            }
+            (OUT_DIR / f"{region}.json").write_text(
+                json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8"
+            )
+            combined.extend(shows)
+            log(region, f"saved output/{region}.json  ({len(shows)} showtimes)")
+
+    (OUT_DIR / "all_showtimes.json").write_text(
+        json.dumps({
+            "movie": args.movie_title,
+            "date": date_override,
+            "extracted_at_utc": datetime.now(timezone.utc).isoformat(),
+            "total_showtimes": len(combined),
+            "showtimes": combined,
+        }, indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    print("─" * 70)
+    print(f"DONE in {time.time()-t0:.1f}s  ->  {len(combined)} showtimes total")
+    for r, n in results.items():
+        print(f"  {'✅' if n > 0 else '❌'}  {r:<20} {n if n >= 0 else 'error'}")
+    return 0 if combined else 1
 
 
 if __name__ == "__main__":
