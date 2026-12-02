@@ -1,0 +1,59 @@
+name: Flicks → Cineworld Extractor
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 */6 * * *"   # every 6 hours (adjust or remove)
+
+permissions:
+  contents: write
+
+concurrency:
+  group: flicks-extractor
+  cancel-in-progress: false
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install deps
+        run: pip install requests
+
+      - name: Run extractor
+        run: python extractor.py
+
+      - name: Show output dir
+        if: always()
+        run: ls -lah html || true
+
+      - name: Upload HTML as artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: html-${{ github.run_number }}
+          path: html/
+          retention-days: 14
+
+      - name: Commit HTML back to repo
+        if: always()
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add html/ || true
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "chore(html): refresh ${GITHUB_RUN_ID} [skip ci]"
+            git push
+          fi
