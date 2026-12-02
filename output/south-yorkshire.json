@@ -1,0 +1,22 @@
+{
+  "region": "south-yorkshire",
+  "movie": "King",
+  "movie_slug": "king",
+  "date": "2026-12-24",
+  "extracted_at_utc": "2026-12-02T09:11:08.774603+00:00",
+  "total_showtimes": 1,
+  "showtimes": [
+    {
+      "cinema": "Cineworld Barnsley",
+      "cinema_slug": "cineworld-barnsley",
+      "address": "The Glass Works, Barnsley S70 1GW",
+      "postcode": "S701GW",
+      "date": "2026-12-24",
+      "time_display": "7:30 pm",
+      "time": "19:30",
+      "formats": [],
+      "booking_url": "https://web.cineworld.co.uk/order/showtimes/119-81283/seats",
+      "flicks_cinema_url": "https://www.flicks.co.uk/cinema/cineworld-barnsley/"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "region": "north-yorkshire",
+  "movie": "King",
+  "movie_slug": "king",
+  "date": "2026-12-24",
+  "extracted_at_utc": "2026-12-02T09:11:09.131873+00:00",
+  "total_showtimes": 1,
+  "showtimes": [
+    {
+      "cinema": "Cineworld York",
+      "cinema_slug": "cineworld-york",
+      "address": "York City Stadium, Kathryn Avenue, Huntington, York YO32 9AF",
+      "postcode": "YO329AF",
+      "date": "2026-12-24",
+      "time_display": "7:30 pm",
+      "time": "19:30",
+      "formats": [],
+      "booking_url": "https://web.cineworld.co.uk/order/showtimes/116-108422/seats",
+      "flicks_cinema_url": "https://www.flicks.co.uk/cinema/cineworld-york/"
+    }
+  ]
+}

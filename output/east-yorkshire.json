@@ -1,0 +1,22 @@
+{
+  "region": "east-yorkshire",
+  "movie": "King",
+  "movie_slug": "king",
+  "date": "2026-12-24",
+  "extracted_at_utc": "2026-12-02T09:11:09.428709+00:00",
+  "total_showtimes": 1,
+  "showtimes": [
+    {
+      "cinema": "Cineworld Hull",
+      "cinema_slug": "cineworld-hull",
+      "address": "Kingswood Leisure Park, Hull HU7 3DB",
+      "postcode": "HU73DB",
+      "date": "2026-12-24",
+      "time_display": "7:30 pm",
+      "time": "19:30",
+      "formats": [],
+      "booking_url": "https://web.cineworld.co.uk/order/showtimes/040-186551/seats",
+      "flicks_cinema_url": "https://www.flicks.co.uk/cinema/cineworld-hull/"
+    }
+  ]
+}

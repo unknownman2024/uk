@@ -1,0 +1,68 @@
+{
+  "movie": "King",
+  "date": "2026-12-24",
+  "extracted_at_utc": "2026-12-02T09:11:09.429360+00:00",
+  "total_showtimes": 5,
+  "showtimes": [
+    {
+      "cinema": "Cineworld Barnsley",
+      "cinema_slug": "cineworld-barnsley",
+      "address": "The Glass Works, Barnsley S70 1GW",
+      "postcode": "S701GW",
+      "date": "2026-12-24",
+      "time_display": "7:30 pm",
+      "time": "19:30",
+      "formats": [],
+      "booking_url": "https://web.cineworld.co.uk/order/showtimes/119-81283/seats",
+      "flicks_cinema_url": "https://www.flicks.co.uk/cinema/cineworld-barnsley/"
+    },
+    {
+      "cinema": "Cineworld York",
+      "cinema_slug": "cineworld-york",
+      "address": "York City Stadium, Kathryn Avenue, Huntington, York YO32 9AF",
+      "postcode": "YO329AF",
+      "date": "2026-12-24",
+      "time_display": "7:30 pm",
+      "time": "19:30",
+      "formats": [],
+      "booking_url": "https://web.cineworld.co.uk/order/showtimes/116-108422/seats",
+      "flicks_cinema_url": "https://www.flicks.co.uk/cinema/cineworld-york/"
+    },
+    {
+      "cinema": "Cineworld Bradford",
+      "cinema_slug": "cineworld-bradford",
+      "address": "Bradford Leisure Exchange, Vicar Lane, Bradford BD1 5LD",
+      "postcode": "BD15LD",
+      "date": "2026-12-24",
+      "time_display": "7:30 pm",
+      "time": "19:30",
+      "formats": [],
+      "booking_url": "https://web.cineworld.co.uk/order/showtimes/058-316691/seats",
+      "flicks_cinema_url": "https://www.flicks.co.uk/cinema/cineworld-bradford/"
+    },
+    {
+      "cinema": "Cineworld Leeds",
+      "cinema_slug": "cineworld-leeds",
+      "address": "White Rose Shopping Centre, Dewsbury Road, Leeds LS11 8LU",
+      "postcode": "LS118LU",
+      "date": "2026-12-24",
+      "time_display": "7:30 pm",
+      "time": "19:30",
+      "formats": [],
+      "booking_url": "https://web.cineworld.co.uk/order/showtimes/108-134650/seats",
+      "flicks_cinema_url": "https://www.flicks.co.uk/cinema/cineworld-leeds/"
+    },
+    {
+      "cinema": "Cineworld Hull",
+      "cinema_slug": "cineworld-hull",
+      "address": "Kingswood Leisure Park, Hull HU7 3DB",
+      "postcode": "HU73DB",
+      "date": "2026-12-24",
+      "time_display": "7:30 pm",
+      "time": "19:30",
+      "formats": [],
+      "booking_url": "https://web.cineworld.co.uk/order/showtimes/040-186551/seats",
+      "flicks_cinema_url": "https://www.flicks.co.uk/cinema/cineworld-hull/"
+    }
+  ]
+}
