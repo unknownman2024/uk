@@ -1,0 +1,147 @@
+name: Cineworld UK Tracker
+
+on:
+  schedule:
+    - cron: '0 */3 * * *'   # every 3 hours
+  workflow_dispatch:
+    inputs:
+      max_parallel_shards:
+        description: 'Max shards to run concurrently'
+        required: false
+        default: '4'
+
+concurrency:
+  group: cineworld-tracker
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  # ─────────────────────────────────────────────────────────────────────
+  # Stage 1 — Discovery: extract all showtimes, write _discovery.json
+  # ─────────────────────────────────────────────────────────────────────
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      dates: ${{ steps.extract.outputs.dates }}
+      has_dates: ${{ steps.extract.outputs.has_dates }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Run discovery
+        run: python3 -u main.py --all --discover-only
+
+      - name: Extract date list
+        id: extract
+        run: |
+          DATES=$(python3 -c "import json; d=json.load(open('data/_discovery.json')); print(json.dumps(sorted(d['shows_by_date'].keys())))")
+          echo "dates=$DATES" >> "$GITHUB_OUTPUT"
+          if [ "$DATES" = "[]" ]; then
+            echo "has_dates=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_dates=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "Discovered dates: $DATES"
+
+      - name: Upload discovery artifact
+        if: steps.extract.outputs.has_dates == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: discovery
+          path: |
+            data/_discovery.json
+            data/index.json
+            data/*.json
+          retention-days: 1
+
+  # ─────────────────────────────────────────────────────────────────────
+  # Stage 2 — Seat shards: one job per date, all in parallel
+  # ─────────────────────────────────────────────────────────────────────
+  seats:
+    needs: discover
+    if: needs.discover.outputs.has_dates == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJson(github.event.inputs.max_parallel_shards || '4') }}
+      matrix:
+        date: ${{ fromJson(needs.discover.outputs.dates) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Download discovery artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: discovery
+          path: data/
+
+      - name: Compute shard filename
+        id: fname
+        run: |
+          FNAME=$(echo '${{ matrix.date }}' | awk -F- '{print $3 $2 $1 ".json"}')
+          echo "fname=$FNAME" >> "$GITHUB_OUTPUT"
+          echo "Shard will write data/$FNAME"
+
+      - name: Fetch seats for ${{ matrix.date }}
+        run: python3 -u main.py --shard-date ${{ matrix.date }}
+
+      - name: Upload shard artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: shard-${{ matrix.date }}
+          path: data/${{ steps.fname.outputs.fname }}
+          retention-days: 1
+
+  # ─────────────────────────────────────────────────────────────────────
+  # Stage 3 — Finalize: merge shards, rebuild index.json + CSV, commit
+  # ─────────────────────────────────────────────────────────────────────
+  finalize:
+    needs: [discover, seats]
+    if: always() && needs.discover.outputs.has_dates == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Download discovery artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: discovery
+          path: data/
+
+      - name: Download all shard artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: shard-*
+          path: data/
+          merge-multiple: true
+
+      - name: Finalize
+        run: python3 -u main.py --finalize
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/ :!data/_discovery.json :!*.tmp
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "Update Cineworld showtimes $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push
