@@ -1,28 +1,26 @@
-name: Flicks → Cineworld Extractor
+name: Exact Flicks -> Cineworld Showtimes
 
 on:
   workflow_dispatch:
+    inputs:
+      date:
+        description: "YYYY-MM-DD"
+        default: "2026-12-24"
   schedule:
-    - cron: "0 */6 * * *"   # every 6 hours (adjust or remove)
+    - cron: "0 6 * * *"      # daily 06:00 UTC
 
 permissions:
   contents: write
 
-concurrency:
-  group: flicks-extractor
-  cancel-in-progress: false
-
 jobs:
   extract:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
 
     steps:
-      - name: Checkout repo
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: pip
@@ -31,29 +29,43 @@ jobs:
         run: pip install requests
 
       - name: Run extractor
-        run: python extractor.py
+        env:
+          DATE: ${{ github.event.inputs.date || '2026-12-24' }}
+        run: |
+          python extractor.py --date "$DATE" \
+            --regions north-yorkshire london east-yorkshire west-yorkshire south-yorkshire
 
-      - name: Show output dir
+      - name: Show results
         if: always()
-        run: ls -lah html || true
+        run: |
+          echo "=== Files ==="
+          ls -lah output/ || true
+          echo "=== Summary ==="
+          python - <<'PY'
+          import json, pathlib
+          for f in sorted(pathlib.Path("output").glob("*.json")):
+              if f.name == "all_showtimes.json": continue
+              d = json.loads(f.read_text())
+              print(f"{f.name:<22} {d['total_showtimes']:>4} showtimes")
+          PY
 
-      - name: Upload HTML as artifact
+      - name: Upload artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: html-${{ github.run_number }}
-          path: html/
-          retention-days: 14
+          name: showtimes-${{ github.run_number }}
+          path: output/
+          retention-days: 30
 
-      - name: Commit HTML back to repo
+      - name: Commit back to repo
         if: always()
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add html/ || true
+          git add output/ || true
           if git diff --cached --quiet; then
-            echo "No changes to commit"
+            echo "No changes"
           else
-            git commit -m "chore(html): refresh ${GITHUB_RUN_ID} [skip ci]"
+            git commit -m "chore(showtimes): refresh ${GITHUB_RUN_ID} [skip ci]"
             git push
           fi
