@@ -2,29 +2,8 @@ name: Cineworld UK Tracker
 
 on:
   schedule:
-    - cron: "0 6 * * *"      # daily at 06:00 UTC
-  workflow_dispatch:
-    inputs:
-      movies:
-        description: "Space-separated movie slugs (blank = use defaults)"
-        required: false
-        default: ""
-      dates:
-        description: "Space-separated dates YYYY-MM-DD (blank = use defaults)"
-        required: false
-        default: ""
-      refresh_seats:
-        description: "Re-fetch seats for showtimes already stored"
-        type: boolean
-        default: false
-      no_seats:
-        description: "Skip seat fetching (discover showtimes only)"
-        type: boolean
-        default: false
-      include_film_ids:
-        description: "Include Cineworld film IDs in output"
-        type: boolean
-        default: false
+    - cron: "0 6 * * *"          # daily at 06:00 UTC
+  workflow_dispatch:              # manual trigger (no inputs — defaults live in main.py)
 
 concurrency:
   group: cineworld-uk-tracker
@@ -33,7 +12,7 @@ concurrency:
 jobs:
   scrape:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 360
     permissions:
       contents: write
 
@@ -48,24 +27,13 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Run tracker (per-date output → data/)
+      - name: Run tracker (live logs)
         env:
-          MOVIES: ${{ github.event.inputs.movies }}
-          DATES: ${{ github.event.inputs.dates }}
-          REFRESH_SEATS: ${{ github.event.inputs.refresh_seats }}
-          NO_SEATS: ${{ github.event.inputs.no_seats }}
-          INCLUDE_FILM_IDS: ${{ github.event.inputs.include_film_ids }}
-        run: |
-          ARGS="--all --workers 6 --cooldown 20 --output-dir data"
-          [ -n "$MOVIES" ]          && ARGS="$ARGS --movies $MOVIES"
-          [ -n "$DATES" ]           && ARGS="$ARGS --dates $DATES"
-          [ "$REFRESH_SEATS" = "true" ]   && ARGS="$ARGS --refresh-seats"
-          [ "$NO_SEATS" = "true" ]        && ARGS="$ARGS --no-seats"
-          [ "$INCLUDE_FILM_IDS" = "true" ] && ARGS="$ARGS --include-film-ids"
-          echo "Running: python3 extract_king_cineworld.py $ARGS"
-          python3 main.py $ARGS
+          PYTHONUNBUFFERED: "1"
+        run: python3 -u main.py --all --workers 6 --cooldown 20 --output-dir data
 
       - name: Commit updated data
+        if: always()
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
