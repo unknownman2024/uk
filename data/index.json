@@ -1,11 +1,7 @@
 {
-  "updated_at": "2026-12-04T10:37:22Z",
+  "updated_at": "2026-12-04T20:50:38Z",
   "cinema_chain": "Cineworld",
   "dates": [
-    {
-      "date": "2026-12-03",
-      "file": "03122026.json"
-    },
     {
       "date": "2026-12-04",
       "file": "04122026.json"
