@@ -30,9 +30,9 @@ from bs4 import BeautifulSoup
 from curl_cffi import requests as cffi_requests
 
 # ─── config ────────────────────────────────────────────────────────────────
-TARGET_DATE = "2026-12-07"
+TARGET_DATE = "2026-12-08"
 OUTPUT_DIR = "data/advance"
-TOP_N_MOVIES = 5
+TOP_N_MOVIES = 2
 
 FLICKS_BASE = "https://www.flicks.co.uk"
 FLICKS_GENRE = f"{FLICKS_BASE}/genre/bollywood-indian-cinema/"
