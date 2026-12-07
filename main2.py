@@ -2,10 +2,13 @@
 """
 Vue UK — King advance bookings scraper (2026-12-24)
 
-Fixes geo-filtering of /showings/cinemas:
-  1. Try ?country=GB query param.
-  2. Try setting country/geo/region cookies to GB.
-  3. Fallback: use a wide-release film to get the full cinema list.
+Fixes:
+  • Normalizes cinema dicts from both response shapes
+    (nested .cinemas vs flat array with "id" instead of "cinemaId").
+  • Tries pagination params (pageSize/limit/size) to get past the
+    default 19-cinema pagination from ?country=GB.
+  • Falls back to HTML scraping of /cinemas and alternate endpoints.
+  • Logs the actual keys of the first cinema so shape is visible.
 """
 
 import json
@@ -20,17 +23,11 @@ import requests
 from curl_cffi import requests as cffi_requests
 
 # ─── config ────────────────────────────────────────────────────────────────
-FILM_ID = "HO00021059"                      # King
+FILM_ID = "HO00021059"
 TARGET_DATE = "2026-12-24"
 BASE_API = "https://www.myvue.com/api/microservice"
 FLARESOLVERR_URL = "http://localhost:8191/v1"
 MAX_WORKERS = 8
-
-# A film that is showing at virtually every Vue site — used only if
-# /showings/cinemas still returns a filtered list. Replace with a current
-# wide-release film ID if needed. (You can find one by calling /films
-# on any busy cinema and picking a title with many sessions.)
-WIDE_RELEASE_FILM_ID = "HO00021059"   # placeholder – see note below
 
 COMMON_HEADERS = {
     "Accept": "application/json, text/plain, */*",
@@ -47,9 +44,9 @@ COMMON_HEADERS = {
 SESSION: Optional[cffi_requests.Session] = None
 
 
-# ─── FlareSolverr (unchanged) ────────────────────────────────────────────
-def solve_challenge_via_flaresolverr(target_url: str = "https://www.myvue.com/",
-                                      max_timeout_ms: int = 120000) -> Dict[str, Any]:
+# ─── FlareSolverr ────────────────────────────────────────────────────────
+def solve_challenge_via_flaresolverr(target_url="https://www.myvue.com/",
+                                      max_timeout_ms=120000) -> Dict[str, Any]:
     payload = {"cmd": "request.get", "url": target_url,
                "maxTimeout": max_timeout_ms, "returnOnlyCookies": False}
     print(f"▸ asking FlareSolverr to solve challenge on {target_url} …")
@@ -60,25 +57,24 @@ def solve_challenge_via_flaresolverr(target_url: str = "https://www.myvue.com/",
         data = resp.json()
     except Exception as exc:
         raise RuntimeError(f"FlareSolverr RPC failed: {exc}") from exc
-
     if data.get("status") != "ok":
         raise RuntimeError(f"FlareSolverr could not solve challenge: {data.get('message')}")
     solution = data["solution"]
-    print(f"  ✓ challenge solved ({len(solution.get('cookies', []))} cookies returned)")
+    print(f"  ✓ challenge solved ({len(solution.get('cookies', []))} cookies)")
     return solution
 
 
-def build_session_from_flaresolverr(solution: Dict[str, Any]) -> None:
+def build_session_from_flaresolverr(solution):
     global SESSION
     SESSION = cffi_requests.Session(impersonate="chrome131")
-    for cookie in solution.get("cookies", []):
-        SESSION.cookies.set(cookie["name"], cookie["value"],
-                            domain=cookie.get("domain", ".myvue.com"),
-                            path=cookie.get("path", "/"))
+    for c in solution.get("cookies", []):
+        SESSION.cookies.set(c["name"], c["value"],
+                            domain=c.get("domain", ".myvue.com"),
+                            path=c.get("path", "/"))
     ua = solution.get("userAgent")
     if ua:
         SESSION.headers["User-Agent"] = ua
-    print(f"  ✓ curl_cffi session seeded with {len(solution.get('cookies', []))} cookies")
+    print(f"  ✓ session seeded with {len(solution.get('cookies', []))} cookies")
 
 
 # ─── API wrapper ─────────────────────────────────────────────────────────
@@ -90,81 +86,202 @@ def api_get(path: str, **kwargs) -> Dict[str, Any]:
     return resp.json()
 
 
-# ─── 1. try country query param ─────────────────────────────────────────
-def fetch_cinemas_country_param() -> Optional[List[Dict[str, Any]]]:
-    for param in ("country=GB", "country=UK", "market=GB", "region=GB"):
-        try:
-            data = api_get(f"/showings/cinemas?{param}")
-            result = data.get("result") or []
-            if isinstance(result, list) and len(result) > 3:
-                print(f"  ✓ ?{param} returned {len(result)} cinemas")
-                return result
-        except Exception:
-            pass
-    return None
+# ─── cinema normalization ────────────────────────────────────────────────
+def normalize_cinema(c: Any) -> Optional[Dict[str, Any]]:
+    """Turn any cinema-ish dict into {cinemaId, name, slug?}."""
+    if not isinstance(c, dict):
+        return None
+    cid = (c.get("cinemaId") or c.get("id") or c.get("siteId")
+           or c.get("venueId") or c.get("CinemaId") or c.get("ID"))
+    if cid is None:
+        return None
+    name = (c.get("name") or c.get("cinemaName") or c.get("Name")
+            or c.get("title") or f"Vue {cid}")
+    return {
+        "cinemaId": str(cid),
+        "name": str(name),
+        "slug": c.get("slug") or c.get("cinemaSlug") or "",
+    }
 
 
-# ─── 2. try setting cookies ─────────────────────────────────────────────
-def fetch_cinemas_cookie_override() -> Optional[List[Dict[str, Any]]]:
-    original = {c.name: c.value for c in SESSION.cookies}
-    for cname in ("country", "geo", "region", "market"):
-        for cval in ("GB", "UK"):
-            SESSION.cookies.set(cname, cval, domain=".myvue.com")
-    try:
-        data = api_get("/showings/cinemas")
-        result = data.get("result") or []
-        if isinstance(result, list) and len(result) > 3:
-            print(f"  ✓ cookie override returned {len(result)} cinemas")
-            return result
-    except Exception:
-        pass
-    # restore original cookies on failure
-    SESSION.cookies.clear()
-    for name, value in original.items():
-        SESSION.cookies.set(name, value, domain=".myvue.com")
-    return None
+def extract_cinemas_from_response(data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """
+    Handles BOTH shapes:
+      {result: [{cinemas: [...]}]}   ← with filmId
+      {result: [{id: ..., name: ...}, ...]}  ← without filmId
+    """
+    result = data.get("result") or []
+    if not isinstance(result, list):
+        return []
 
-
-# ─── 3. fallback: wide-release film ─────────────────────────────────────
-def fetch_cinemas_via_wide_release() -> Optional[List[Dict[str, Any]]]:
-    print(f"  · trying wide-release film {WIDE_RELEASE_FILM_ID} …")
-    try:
-        data = api_get(f"/showings/cinemas?filmId={WIDE_RELEASE_FILM_ID}")
-        result = data.get("result") or []
-        if result and isinstance(result[0], dict) and "cinemas" in result[0]:
-            cinemas = result[0]["cinemas"]
+    flat: List[Dict[str, Any]] = []
+    for item in result:
+        if not isinstance(item, dict):
+            continue
+        if "cinemas" in item and isinstance(item["cinemas"], list):
+            flat.extend(item["cinemas"])
         else:
-            cinemas = result
-        if isinstance(cinemas, list) and len(cinemas) > 3:
-            print(f"  ✓ wide-release film returned {len(cinemas)} cinemas")
+            flat.append(item)
+
+    return [n for n in (normalize_cinema(c) for c in flat) if n]
+
+
+# ─── strategies to get the full cinema list ──────────────────────────────
+def _try_api_url(path: str) -> List[Dict[str, Any]]:
+    try:
+        data = api_get(path)
+    except Exception as exc:
+        print(f"  · {path} failed: {exc}")
+        return []
+    cinemas = extract_cinemas_from_response(data)
+    if cinemas:
+        print(f"  · {path} → {len(cinemas)} cinema(s)")
+        print(f"    sample keys: {list(cinemas[0].keys())}")
+    return cinemas
+
+
+def strategy_paginated_api() -> List[Dict[str, Any]]:
+    """Try ?country=GB with pagination params — the plain call gave only 19."""
+    urls = [
+        "/showings/cinemas?country=GB&pageSize=500",
+        "/showings/cinemas?country=GB&pageSize=200",
+        "/showings/cinemas?country=GB&limit=500",
+        "/showings/cinemas?country=GB&size=500",
+        "/showings/cinemas?country=GB&perPage=500",
+        "/showings/cinemas?country=GB&all=true",
+        "/showings/cinemas?country=GB",
+    ]
+    best: List[Dict[str, Any]] = []
+    for url in urls:
+        result = _try_api_url(url)
+        if len(result) > len(best):
+            best = result
+        if len(result) >= 80:
+            return result
+    return best
+
+
+def strategy_alternate_endpoints() -> List[Dict[str, Any]]:
+    """Try other plausible cinema-listing endpoints."""
+    paths = [
+        "/cinemas?country=GB", "/cinemas", "/cinemas/list?country=GB",
+        "/cinemas/all?country=GB", "/sites?country=GB", "/sites",
+    ]
+    best: List[Dict[str, Any]] = []
+    for path in paths:
+        result = _try_api_url(path)
+        if len(result) > len(best):
+            best = result
+        if len(result) >= 80:
+            return result
+    return best
+
+
+def strategy_html_scrape() -> List[Dict[str, Any]]:
+    """Fallback: parse /cinemas page for cinema IDs or slug/id pairs."""
+    print("  · fetching https://www.myvue.com/cinemas HTML …")
+    try:
+        resp = SESSION.get("https://www.myvue.com/cinemas",
+                           headers={**COMMON_HEADERS, "Accept": "text/html,*/*"},
+                           timeout=30)
+        resp.raise_for_status()
+        html = resp.text
+    except Exception as exc:
+        print(f"  ✗ HTML fetch failed: {exc}")
+        return []
+
+    # Strategy A: /cinema/{slug}/{id}
+    pairs = list(dict.fromkeys(
+        re.findall(r'/cinema/([a-z0-9-]+)/(\d{3,5})', html)
+    ))
+    if len(pairs) >= 20:
+        print(f"  ✓ {len(pairs)} slug/id pairs from links")
+        return [{"cinemaId": cid, "slug": slug,
+                 "name": "Vue " + " ".join(w.capitalize() for w in slug.split("-"))}
+                for slug, cid in pairs]
+
+    # Strategy B: embedded JSON "cinemaId":12345
+    ids = list(dict.fromkeys(
+        re.findall(r'"cinemaId"\s*:\s*"?(\d{3,5})"?', html)
+    ))
+    if len(ids) >= 20:
+        print(f"  ✓ {len(ids)} cinemaIds from embedded JSON")
+        return [{"cinemaId": cid, "name": f"Vue {cid}", "slug": ""} for cid in ids]
+
+    # Strategy C: slugs only — fetch each page to resolve ID
+    slugs = list(dict.fromkeys(
+        re.findall(r'href="/cinema/([a-z0-9-]+)"', html)
+    ))
+    if len(slugs) >= 20:
+        print(f"  · {len(slugs)} slugs — resolving IDs via per-page fetch …")
+
+        def _resolve(slug):
+            try:
+                r = SESSION.get(f"https://www.myvue.com/cinema/{slug}",
+                                headers=COMMON_HEADERS, timeout=15)
+                m = re.search(r'"cinemaId"\s*:\s*"?(\d{3,5})"?', r.text)
+                if m:
+                    return {"cinemaId": m.group(1), "slug": slug,
+                            "name": "Vue " + " ".join(w.capitalize() for w in slug.split("-"))}
+            except Exception:
+                pass
+            return None
+
+        out = []
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            for r in pool.map(_resolve, slugs):
+                if r:
+                    out.append(r)
+        print(f"  ✓ resolved {len(out)}/{len(slugs)} cinema IDs")
+        return out
+
+    print(f"  ⚠ HTML: {len(pairs)} pairs / {len(ids)} ids / {len(slugs)} slugs")
+    return []
+
+
+def strategy_wide_release_film() -> List[Dict[str, Any]]:
+    """Last resort: get cinemas showing some film — filmId returns cinemaId-keyed."""
+    # First try King itself; if that returns <20, we already know it's not useful.
+    try:
+        data = api_get(f"/showings/cinemas?filmId={FILM_ID}")
+        cinemas = extract_cinemas_from_response(data)
+        if cinemas:
+            print(f"  · filmId={FILM_ID} → {len(cinemas)} cinemas")
             return cinemas
     except Exception as exc:
         print(f"  ✗ wide-release fallback failed: {exc}")
-    return None
+    return []
 
 
-# ─── main fetch with all three strategies ────────────────────────────────
 def fetch_all_cinemas() -> List[Dict[str, Any]]:
-    for name, fn in [
-        ("country query param", fetch_cinemas_country_param),
-        ("cookie override", fetch_cinemas_cookie_override),
-        ("wide-release fallback", fetch_cinemas_via_wide_release),
-    ]:
-        print(f"▸ strategy: {name} …")
-        cinemas = fn()
-        if cinemas and len(cinemas) > 3:
-            return cinemas
-    # last resort: return whatever /showings/cinemas gives (may be 3)
-    print("  ⚠ all strategies failed — returning default /showings/cinemas")
-    data = api_get("/showings/cinemas")
-    result = data.get("result") or []
-    return result
+    strategies = [
+        ("paginated API", strategy_paginated_api),
+        ("alternate endpoints", strategy_alternate_endpoints),
+        ("HTML scrape", strategy_html_scrape),
+        ("wide-release film", strategy_wide_release_film),
+    ]
+    best: List[Dict[str, Any]] = []
+    for label, fn in strategies:
+        print(f"▸ strategy: {label} …")
+        try:
+            cinemas = fn()
+        except Exception as exc:
+            print(f"  ✗ strategy crashed: {exc}")
+            cinemas = []
+        if len(cinemas) > len(best):
+            best = cinemas
+        if len(best) >= 80:
+            break
+    print(f"  → using {len(best)} cinemas")
+    return best
 
 
-# ─── sessions (unchanged) ───────────────────────────────────────────────
+# ─── sessions (defensive) ────────────────────────────────────────────────
 def fetch_sessions_for_cinema(cinema: Dict[str, Any]
                               ) -> Tuple[List[Dict[str, Any]], Dict[str, int]]:
-    cinema_id = cinema["cinemaId"]
+    cinema_id = cinema.get("cinemaId")
+    if not cinema_id:
+        return [], {}
     cinema_name = cinema.get("name") or cinema_id
     data = api_get(
         f"/showings/cinemas/{cinema_id}/films"
@@ -193,17 +310,17 @@ def fetch_seat_stats(sess: Dict[str, Any]) -> Dict[str, Any]:
     return {"session": sess, "seats": data.get("result", {})}
 
 
+# ─── parsing & aggregation ───────────────────────────────────────────────
 def parse_seat_totals(seat_result: Dict[str, Any]) -> Tuple[int, int]:
     total = sold = 0
     for row in seat_result.get("seatRows", []) or []:
         for col in row.get("columns", []) or []:
             if not col or not isinstance(col.get("seatStatus"), int):
                 continue
-            status = col["seatStatus"]
-            if status == 3:
+            if col["seatStatus"] == 3:
                 continue
             total += 1
-            if status == 1:
+            if col["seatStatus"] == 1:
                 sold += 1
     return total, sold
 
@@ -228,18 +345,15 @@ def aggregate_by_date(results):
     return dict(agg)
 
 
-# ─── main ───────────────────────────────────────────────────────────────
+# ─── main ────────────────────────────────────────────────────────────────
 def main() -> int:
-    print(f"▸ Vue UK scraper — film={FILM_ID}  (full directory fix)")
+    print(f"▸ Vue UK scraper — film={FILM_ID}")
     t_start = time.time()
 
     solution = solve_challenge_via_flaresolverr("https://www.myvue.com/")
     build_session_from_flaresolverr(solution)
 
-    print("▸ fetching full Vue UK cinema directory …")
     cinemas = fetch_all_cinemas()
-    print(f"  {len(cinemas)} total Vue cinemas")
-
     if not cinemas:
         print("No cinemas returned — nothing to do.")
         return 0
@@ -274,7 +388,8 @@ def main() -> int:
     print(f"\n▸ Chain-wide King sessions per date ({len(all_sessions)} total):")
     for date in sorted(sessions_by_date):
         venues = len({s["cinemaId"] for s in sessions_by_date[date]})
-        print(f"    {date}  →  {len(sessions_by_date[date]):>3d} session(s) across {venues} venue(s)")
+        print(f"    {date}  →  {len(sessions_by_date[date]):>3d} session(s) "
+              f"across {venues} venue(s)")
 
     if not all_sessions:
         print("\nNo King sessions returned for any date.")
@@ -317,9 +432,10 @@ def main() -> int:
         print(f"  {date:<12s} {d['shows']:>6d} {d['theatres']:>7d} "
               f"{d['tickets']:>9,d} {d['capacity']:>10,d} {occ:>6.1f}% "
               f"£{d['gross']:>9,.0f} {d['FF']:>4d} {d['HF']:>4d}")
-        totals["shows"] += d["shows"]; totals["tickets"] += d["tickets"]
-        totals["capacity"] += d["capacity"]; totals["gross"] += d["gross"]
-        totals["ff"] += d["FF"]; totals["hf"] += d["HF"]
+        for k, v in [("shows", d["shows"]), ("tickets", d["tickets"]),
+                     ("capacity", d["capacity"]), ("gross", d["gross"]),
+                     ("ff", d["FF"]), ("hf", d["HF"])]:
+            totals[k] += v
         venues_all.update(s["cinemaId"] for s in sessions_by_date[date])
     print("  " + "─" * 88)
     occ_total = (totals["tickets"] / totals["capacity"] * 100) if totals["capacity"] else 0.0
@@ -343,7 +459,8 @@ def main() -> int:
         for cname in sorted(by_venue):
             v = by_venue[cname]
             occ = (v["sold"] / v["total"] * 100) if v["total"] else 0.0
-            print(f"  {cname:<44s} {v['shows']:>6d} {v['sold']:>6d} {v['total']:>6d} {occ:>6.1f}%")
+            print(f"  {cname:<44s} {v['shows']:>6d} {v['sold']:>6d} "
+                  f"{v['total']:>6d} {occ:>6.1f}%")
         vshows = sum(v["shows"] for v in by_venue.values())
         vsold = sum(v["sold"] for v in by_venue.values())
         vtotal = sum(v["total"] for v in by_venue.values())
@@ -360,6 +477,7 @@ def main() -> int:
         "sessions_total": len(all_sessions),
         "seats_fetched": len(seat_results),
         "seats_failed": len(failed),
+        "cinemas_count": len(cinemas),
         "elapsed_seconds": round(elapsed, 1),
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
