@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-Vue UK — King advance bookings scraper (2026-12-24)
+Vue UK — King advance bookings scraper (2026-12-24) with proxy rotation.
 
-Cloudflare bypass strategy (in order):
-  1. curl_cffi impersonation ladder (chrome131 → safari18_0 → edge101 …)
-  2. cloudscraper fallback with a Chrome browser profile
-  3. If both blocked → raises with a clear message (use FlareSolverr / proxy)
+Proxy strategy:
+  1. Download UK proxy lists from multiple GitHub sources.
+  2. Validate each proxy by hitting the Vue /auth/token endpoint.
+  3. Use the first working proxy with curl_cffi to fetch data.
 
 Requires:
-  pip install curl_cffi cloudscraper
+  pip install curl_cffi
 """
 
 import json
@@ -17,24 +17,27 @@ import sys
 import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from curl_cffi import requests as cffi_requests
 
 # ─── config ────────────────────────────────────────────────────────────────
-FILM_ID = "HO00021059"            # King
+FILM_ID = "HO00021059"
 TARGET_DATE = "2026-12-24"
 BASE_API = "https://www.myvue.com/api/microservice"
 MAX_WORKERS = 8
+PROXY_VALIDATION_WORKERS = 20  # concurrent proxy tests
+PROXY_TIMEOUT = 15
 
-# Fingerprints tried top-to-bottom; first one that clears Cloudflare wins.
-IMPERSONATE_LADDER = [
-    "chrome131",
-    "chrome124",
-    "chrome120",
-    "safari18_0",
-    "edge101",
+# GitHub-hosted UK proxy sources (raw text; one proxy per line)
+UK_PROXY_SOURCES = [
+    "https://raw.githubusercontent.com/xyzs996/free-proxy-health-list/main/proxies/countries/gb/data.txt",
+    "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/countries/GB/data.txt",
+    "https://raw.githubusercontent.com/Bes-js/public-proxy-list/main/proxies.txt",
 ]
+
+# First profile that works with the chosen proxy will be used
+IMPERSONATE_PROFILES = ["chrome131", "chrome124", "chrome120", "safari18_0"]
 
 COMMON_HEADERS = {
     "Accept": "application/json, text/plain, */*",
@@ -48,136 +51,123 @@ COMMON_HEADERS = {
     "sec-ch-ua-platform": '"Windows"',
 }
 
-SESSION: Optional[Any] = None       # curl_cffi.Session OR cloudscraper
-_EFFECTIVE_PROFILE: Optional[str] = None
+SESSION: Optional[cffi_requests.Session] = None
+_PROXY_USED: Optional[str] = None
 
 
-# ─── helpers ───────────────────────────────────────────────────────────────
-def _api_url(path: str) -> str:
-    return f"{BASE_API}{path}"
+# ─── proxy fetching & validation ──────────────────────────────────────────
+def fetch_uk_proxies() -> List[str]:
+    """Download and deduplicate UK proxies from all sources."""
+    proxies = set()
+    for url in UK_PROXY_SOURCES:
+        try:
+            resp = cffi_requests.get(url, impersonate="chrome120", timeout=20)
+            resp.raise_for_status()
+            for line in resp.text.splitlines():
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                # Normalise "protocol://ip:port" -> "http://ip:port"
+                if "://" in line:
+                    proto, rest = line.split("://", 1)
+                    if proto.lower() in ("http", "https", "socks4", "socks5"):
+                        line = f"http://{rest}"  # treat all as HTTP CONNECT for simplicity
+                # Basic IP:port check
+                if re.match(r"^\d{1,3}(\.\d{1,3}){3}:\d+$", line.replace("http://", "")):
+                    proxies.add(line)
+            print(f"  ✓ {len(proxies)} candidates from {url.split('/')[-1]}")
+        except Exception as exc:
+            print(f"  ⚠ source failed {url.split('/')[-1]}: {exc}")
+    return list(proxies)
 
 
-def _is_blocked(resp) -> bool:
-    """Cloudflare block heuristic."""
-    return resp.status_code in (403, 503) or "cf-mitigated" in resp.headers
-
-
-def _new_curl_session(profile: str) -> cffi_requests.Session:
-    return cffi_requests.Session(impersonate=profile)
-
-
-# ─── auth ──────────────────────────────────────────────────────────────────
-def obtain_guest_token() -> None:
+def _test_proxy(proxy_url: str) -> Optional[str]:
     """
-    POST /api/microservice/auth/token sets the microservicesToken cookie.
-
-    Strategy:
-      1. curl_cffi ladder — try each Chrome/Safari/Edge fingerprint until one
-         clears Cloudflare.
-      2. cloudscraper fallback — different TLS stack + JS challenge solver.
-      3. Raise with a helpful message if everything is blocked.
+    Return the proxy URL if it can reach Vue's /auth/token and gets a token cookie,
+    else None.
     """
-    global SESSION, _EFFECTIVE_PROFILE
+    try:
+        session = cffi_requests.Session(impersonate="chrome120")
+        resp = session.post(
+            f"{BASE_API}/auth/token",
+            headers=COMMON_HEADERS,
+            proxies={"http": proxy_url, "https": proxy_url},
+            timeout=PROXY_TIMEOUT,
+        )
+        if resp.status_code == 200 and "microservicesToken" in session.cookies:
+            return proxy_url
+    except Exception:
+        pass
+    return None
 
-    token_path = "/auth/token"
-    last_err: Optional[Exception] = None
 
-    # ── pass 1: curl_cffi impersonation ladder ──
-    for profile in IMPERSONATE_LADDER:
-        session = _new_curl_session(profile)
-        for attempt in (1, 2):
-            try:
-                resp = session.post(
-                    _api_url(token_path),
-                    headers=COMMON_HEADERS,
-                    timeout=20,
-                )
-            except Exception as exc:
-                last_err = exc
-                time.sleep(1.0 * attempt)
-                continue
+def find_working_proxy() -> Optional[str]:
+    """Fetch proxies, test them concurrently, return the first working one."""
+    print("▸ fetching UK proxies …")
+    candidates = fetch_uk_proxies()
+    if not candidates:
+        print("  ✗ no UK proxy candidates found")
+        return None
 
-            if _is_blocked(resp):
-                last_err = RuntimeError(
-                    f"curl_cffi impersonate={profile}: HTTP {resp.status_code} "
-                    f"(Cloudflare block)"
-                )
-                time.sleep(1.5 * attempt)
-                continue
-
-            try:
-                resp.raise_for_status()
-            except Exception as exc:
-                last_err = exc
+    print(f"▸ testing {len(candidates)} proxy(ies) against Vue API …")
+    working = None
+    with ThreadPoolExecutor(max_workers=PROXY_VALIDATION_WORKERS) as pool:
+        futures = {pool.submit(_test_proxy, p): p for p in candidates}
+        for fut in as_completed(futures):
+            result = fut.result()
+            if result:
+                working = result
+                # Cancel remaining futures
+                for f in futures:
+                    f.cancel()
                 break
 
-            if "microservicesToken" not in session.cookies:
-                last_err = RuntimeError(
-                    f"impersonate={profile}: 200 OK but no microservicesToken cookie"
-                )
-                break
+    if working:
+        print(f"  ✓ working proxy found: {working}")
+    else:
+        print("  ✗ no working UK proxy found")
+    return working
 
+
+# ─── session setup ────────────────────────────────────────────────────────
+def obtain_guest_token_with_proxy(proxy_url: str) -> None:
+    """Create a session through the proxy and obtain a token."""
+    global SESSION, _PROXY_USED
+
+    for profile in IMPERSONATE_PROFILES:
+        session = cffi_requests.Session(impersonate=profile)
+        try:
+            resp = session.post(
+                f"{BASE_API}/auth/token",
+                headers=COMMON_HEADERS,
+                proxies={"http": proxy_url, "https": proxy_url},
+                timeout=30,
+            )
+        except Exception as exc:
+            print(f"  ⚠ {profile} via proxy failed: {exc}")
+            continue
+
+        if resp.status_code == 200 and "microservicesToken" in session.cookies:
             SESSION = session
-            _EFFECTIVE_PROFILE = profile
-            print(f"  ✓ authenticated via curl_cffi impersonate={profile}")
+            _PROXY_USED = proxy_url
+            print(f"  ✓ authenticated via proxy ({proxy_url}) using {profile}")
             return
 
-    # ── pass 2: cloudscraper fallback ──
-    print("  ⚠ curl_cffi ladder failed — trying cloudscraper …")
-    try:
-        import cloudscraper
-    except ImportError:
-        raise RuntimeError(
-            "Both curl_cffi and cloudscraper are blocked/unavailable.\n"
-            f"Last curl_cffi error: {last_err}\n"
-            "Install cloudscraper: pip install cloudscraper\n"
-            "If it's still 403, your IP is flagged by Cloudflare — "
-            "use FlareSolverr or a residential proxy."
-        )
+        print(f"  ⚠ {profile} via proxy HTTP {resp.status_code}")
 
-    try:
-        scraper = cloudscraper.create_scraper(
-            browser={"browser": "chrome", "platform": "windows", "mobile": False},
-            delay=5,
-        )
-        resp = scraper.post(
-            _api_url(token_path),
-            headers=COMMON_HEADERS,
-            timeout=45,
-        )
-    except Exception as exc:
-        raise RuntimeError(
-            f"cloudscraper request failed: {exc}\n"
-            f"Last curl_cffi error: {last_err}"
-        )
-
-    if _is_blocked(resp):
-        raise RuntimeError(
-            f"cloudscraper also blocked: HTTP {resp.status_code}. "
-            f"Last curl_cffi error: {last_err}\n"
-            "→ Your runner IP is flagged by Cloudflare.\n"
-            "→ Fix: use FlareSolverr (see workflow) or a residential proxy."
-        )
-    resp.raise_for_status()
-
-    if "microservicesToken" not in scraper.cookies:
-        raise RuntimeError(
-            "cloudscraper got 200 but no microservicesToken cookie was set.\n"
-            f"Last curl_cffi error: {last_err}"
-        )
-
-    SESSION = scraper
-    _EFFECTIVE_PROFILE = "cloudscraper"
-    print("  ✓ authenticated via cloudscraper")
+    raise RuntimeError(
+        f"Could not authenticate through proxy {proxy_url} with any profile. "
+        "Proxy may be dead or blocked for this target."
+    )
 
 
-# ─── API wrapper ───────────────────────────────────────────────────────────
+# ─── API wrapper ──────────────────────────────────────────────────────────
 def api_get(path: str, **kwargs) -> Dict[str, Any]:
-    """Authenticated GET against the Vue microservice."""
-    assert SESSION is not None, "call obtain_guest_token() first"
+    assert SESSION is not None, "call obtain_guest_token_with_proxy() first"
     resp = SESSION.get(
-        _api_url(path),
+        f"{BASE_API}{path}",
         headers=COMMON_HEADERS,
+        proxies={"http": _PROXY_USED, "https": _PROXY_USED} if _PROXY_USED else None,
         timeout=20,
         **kwargs,
     )
@@ -185,97 +175,70 @@ def api_get(path: str, **kwargs) -> Dict[str, Any]:
     return resp.json()
 
 
-# ─── data fetching ─────────────────────────────────────────────────────────
+# ─── data fetching ────────────────────────────────────────────────────────
 def fetch_cinemas() -> List[Dict[str, Any]]:
-    """All Vue cinemas showing the film."""
     data = api_get(f"/showings/cinemas?filmId={FILM_ID}")
     result = data.get("result") or []
-    if not result:
-        return []
-    return result[0].get("cinemas", [])
+    return result[0].get("cinemas", []) if result else []
 
 
 def fetch_sessions_for_cinema(cinema: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """
-    All sessions for a cinema, flattened and filtered to TARGET_DATE.
-    """
     cinema_id = cinema["cinemaId"]
     cinema_name = cinema.get("name") or cinema_id
     data = api_get(
         f"/showings/cinemas/{cinema_id}/films"
         f"?filmId={FILM_ID}&minEmbargoLevel=1&includesSession=true"
     )
-
-    sessions: List[Dict[str, Any]] = []
+    sessions = []
     for film in data.get("result", []):
         for group in film.get("showingGroups", []):
-            date = (group.get("date") or "")[:10]
-            if date != TARGET_DATE:
+            if (group.get("date") or "")[:10] != TARGET_DATE:
                 continue
             for sess in group.get("sessions", []):
                 sessions.append({
                     "cinemaId": cinema_id,
                     "cinemaName": cinema_name,
                     "sessionId": sess["sessionId"],
-                    "date": date,
+                    "date": TARGET_DATE,
                     "formattedPrice": sess.get("formattedPrice", "0"),
                 })
     return sessions
 
 
 def fetch_seat_stats(session: Dict[str, Any]) -> Dict[str, Any]:
-    """
-    GET /booking/Session/{cinemaId}/{sessionId}/seats
-    Returns {"session": ..., "seats": <raw seat-map JSON>}.
-    """
-    cid = session["cinemaId"]
-    sid = session["sessionId"]
+    cid, sid = session["cinemaId"], session["sessionId"]
     data = api_get(f"/booking/Session/{cid}/{sid}/seats")
     return {"session": session, "seats": data.get("result", {})}
 
 
-# ─── seat-map parsing (mirrors the JS prototype) ──────────────────────────
-def parse_seat_totals(seat_result: Dict[str, Any]) -> (int, int):
-    """
-    Returns (total, sold).
-    seatStatus: 1 = sold, 3 = unavailable (ignored), anything else = available.
-    """
+def parse_seat_totals(seat_result: Dict[str, Any]) -> Tuple[int, int]:
     total = sold = 0
     for row in seat_result.get("seatRows", []) or []:
         for col in row.get("columns", []) or []:
             if not col or not isinstance(col.get("seatStatus"), int):
                 continue
             status = col["seatStatus"]
-            if status == 3:            # physically unavailable — ignore
+            if status == 3:
                 continue
             total += 1
-            if status == 1:            # already sold
+            if status == 1:
                 sold += 1
     return total, sold
 
 
-# ─── aggregation ───────────────────────────────────────────────────────────
 def aggregate(results: List[Dict[str, Any]]) -> Dict[str, Any]:
     agg: Dict[str, Dict[str, Any]] = defaultdict(lambda: {
-        "shows": 0,
-        "tickets": 0,
-        "capacity": 0,
-        "gross": 0.0,
-        "theatres": set(),
-        "FF": 0,
-        "HF": 0,
+        "shows": 0, "tickets": 0, "capacity": 0, "gross": 0.0,
+        "theatres": set(), "FF": 0, "HF": 0,
     })
-
     for r in results:
         sess = r["session"]
         total, sold = parse_seat_totals(r["seats"])
         if total == 0:
             continue
-
         price = 0.0
         if sess.get("formattedPrice"):
             price = float(re.sub(r"[^0-9.]", "", sess["formattedPrice"]) or 0)
-
         occ = (sold / total) * 100
         d = agg[TARGET_DATE]
         d["shows"] += 1
@@ -287,19 +250,25 @@ def aggregate(results: List[Dict[str, Any]]) -> Dict[str, Any]:
             d["FF"] += 1
         if occ >= 90:
             d["HF"] += 1
-
     for d in agg.values():
         d["theatres"] = len(d["theatres"])
     return dict(agg)
 
 
-# ─── main ──────────────────────────────────────────────────────────────────
+# ─── main ─────────────────────────────────────────────────────────────────
 def main() -> int:
     print(f"▸ Vue UK scraper — film={FILM_ID}  date={TARGET_DATE}")
 
-    print("▸ obtaining guest token …")
+    print("▸ searching for a working UK proxy …")
+    proxy = find_working_proxy()
+    if not proxy:
+        print("✗ no working proxy found. Consider residential proxies or FlareSolverr.",
+              file=sys.stderr)
+        return 1
+
+    print("▸ obtaining guest token through proxy …")
     try:
-        obtain_guest_token()
+        obtain_guest_token_with_proxy(proxy)
     except Exception as exc:
         print(f"✗ auth failed: {exc}", file=sys.stderr)
         return 1
@@ -310,14 +279,13 @@ def main() -> int:
     except Exception as exc:
         print(f"✗ cinema list failed: {exc}", file=sys.stderr)
         return 1
-    print(f"  {len(cinemas)} cinemas showing the film")
+    print(f"  {len(cinemas)} cinemas")
 
     if not cinemas:
-        print("No cinemas returned — nothing to do.")
+        print("No cinemas returned.")
         return 0
 
-    # ── sessions (cheap) ──
-    print("▸ fetching sessions per cinema …")
+    print("▸ fetching sessions …")
     all_sessions: List[Dict[str, Any]] = []
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
         futures = {pool.submit(fetch_sessions_for_cinema, c): c for c in cinemas}
@@ -330,16 +298,13 @@ def main() -> int:
 
     print(f"  {len(all_sessions)} session(s) on {TARGET_DATE}")
     if not all_sessions:
-        print("Nothing to fetch — exiting.")
         return 0
 
-    # ── seat maps (heavy) ──
     print("▸ fetching seat maps …")
     seat_results: List[Dict[str, Any]] = []
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
         futures = {pool.submit(fetch_seat_stats, s): s for s in all_sessions}
-        done = 0
-        failed = 0
+        done = failed = 0
         for fut in as_completed(futures):
             done += 1
             sess = futures[fut]
@@ -349,21 +314,18 @@ def main() -> int:
                 failed += 1
                 print(f"  ✗ seats {sess['cinemaId']}/{sess['sessionId']}: {exc}")
             if done % 20 == 0 or done == len(all_sessions):
-                print(f"    … {done}/{len(all_sessions)} seat maps processed "
-                      f"({failed} failed)")
+                print(f"    … {done}/{len(all_sessions)} ({failed} failed)")
 
     agg = aggregate(seat_results)
     if not agg:
-        print("No seat data could be aggregated.")
+        print("No seat data aggregated.")
         return 0
 
     row = agg[TARGET_DATE]
     occ = (row["tickets"] / row["capacity"] * 100) if row["capacity"] else 0.0
     atp = (row["gross"] / row["tickets"]) if row["tickets"] else 0.0
 
-    # ── report ──
-    print()
-    print("═" * 72)
+    print("\n" + "═" * 72)
     print(f"  VUE UK — {FILM_ID} — {TARGET_DATE}")
     print("═" * 72)
     print(f"  Shows      : {row['shows']}")
@@ -375,24 +337,20 @@ def main() -> int:
     print(f"  ATP        : £{atp:.2f}")
     print(f"  ≥50 % FF   : {row['FF']}")
     print(f"  ≥90 % HF   : {row['HF']}")
+    print(f"  Proxy      : {_PROXY_USED}")
     print("═" * 72)
 
-    # ── JSON dump ──
     out = {
-        "date": TARGET_DATE,
-        "filmId": FILM_ID,
-        "aggregate": row,
-        "sessions": len(all_sessions),
-        "seats_fetched": len(seat_results),
+        "date": TARGET_DATE, "filmId": FILM_ID, "aggregate": row,
+        "sessions": len(all_sessions), "seats_fetched": len(seat_results),
         "seats_failed": len(all_sessions) - len(seat_results),
-        "auth_via": _EFFECTIVE_PROFILE,
+        "proxy": _PROXY_USED,
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
     fname = f"vue_king_{TARGET_DATE}.json"
     with open(fname, "w", encoding="utf-8") as fh:
         json.dump(out, fh, indent=2, default=str)
     print(f"  → {fname} written")
-
     return 0
 
 
