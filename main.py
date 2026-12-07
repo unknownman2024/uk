@@ -44,8 +44,8 @@ CINEWORLD_API_BASE = "https://digital-api.cineworld.co.uk"
 FLARESOLVERR = "http://localhost:8191/v1"
 
 # Precheck — FlareSolverr is reliable, 68 calls × ~4s = ~2 min
-PRECHECK_WORKERS = 2
-PRECHECK_TIMEOUT_MS = 60000
+PRECHECK_WORKERS = 30
+PRECHECK_TIMEOUT_MS = 6000
 
 # Session scan — proxies primary, FlareSolverr fallback
 FLICKS_WORKERS = 15
