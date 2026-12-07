@@ -1,22 +1,24 @@
 #!/usr/bin/env python3
 """
-Vue UK — King advance bookings scraper (2026-12-24) with proxy rotation.
+Vue UK — King advance bookings scraper (2026-12-24)
 
-Proxy strategy:
-  1. Download UK proxy lists from multiple GitHub sources.
-  2. Validate each proxy by hitting the Vue /auth/token endpoint.
-  3. Use the first working proxy with curl_cffi to fetch data.
+Free proxies abort under concurrency, so this version:
+  1. Validates a POOL of working proxies (each with its own auth session).
+  2. Spreads requests across them with a global concurrency cap.
+  3. On failure, drops the dead proxy and grabs a fresh one from the pool.
+  4. Retries every request on a different proxy.
 
-Requires:
-  pip install curl_cffi
+Requires: pip install curl_cffi
 """
 
 import json
 import re
 import sys
+import threading
 import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from queue import Empty, Queue
 from typing import Any, Dict, List, Optional, Tuple
 
 from curl_cffi import requests as cffi_requests
@@ -25,19 +27,16 @@ from curl_cffi import requests as cffi_requests
 FILM_ID = "HO00021059"
 TARGET_DATE = "2026-12-24"
 BASE_API = "https://www.myvue.com/api/microservice"
-MAX_WORKERS = 8
-PROXY_VALIDATION_WORKERS = 20  # concurrent proxy tests
-PROXY_TIMEOUT = 15
 
-# GitHub-hosted UK proxy sources (raw text; one proxy per line)
-UK_PROXY_SOURCES = [
-    "https://raw.githubusercontent.com/xyzs996/free-proxy-health-list/main/proxies/countries/gb/data.txt",
-    "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/countries/GB/data.txt",
-    "https://raw.githubusercontent.com/Bes-js/public-proxy-list/main/proxies.txt",
-]
+# ── tuning: how aggressive are we? ──
+POOL_SIZE         = 6      # how many validated proxies to keep alive
+MAX_CONCURRENCY   = 3      # total in-flight requests (not per-proxy!)
+REQUEST_RETRIES   = 6      # retries per API call (each on a different proxy)
+PROXY_TIMEOUT     = 15
+VALIDATE_WORKERS  = 25     # parallel proxy validators
+MAX_VALIDATE_ATTEMPTS = 800  # give up after trying this many candidates
 
-# First profile that works with the chosen proxy will be used
-IMPERSONATE_PROFILES = ["chrome131", "chrome124", "chrome120", "safari18_0"]
+IMPERSONATE_PROFILES = ["chrome131", "chrome124", "chrome120", "safari18_0", "edge101"]
 
 COMMON_HEADERS = {
     "Accept": "application/json, text/plain, */*",
@@ -51,13 +50,15 @@ COMMON_HEADERS = {
     "sec-ch-ua-platform": '"Windows"',
 }
 
-SESSION: Optional[cffi_requests.Session] = None
-_PROXY_USED: Optional[str] = None
+UK_PROXY_SOURCES = [
+    "https://raw.githubusercontent.com/xyzs996/free-proxy-health-list/main/proxies/countries/gb/data.txt",
+    "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/countries/GB/data.txt",
+    "https://raw.githubusercontent.com/Bes-js/public-proxy-list/main/proxies.txt",
+]
 
 
-# ─── proxy fetching & validation ──────────────────────────────────────────
+# ─── proxy list fetching ──────────────────────────────────────────────────
 def fetch_uk_proxies() -> List[str]:
-    """Download and deduplicate UK proxies from all sources."""
     proxies = set()
     for url in UK_PROXY_SOURCES:
         try:
@@ -67,112 +68,156 @@ def fetch_uk_proxies() -> List[str]:
                 line = line.strip()
                 if not line or line.startswith("#"):
                     continue
-                # Normalise "protocol://ip:port" -> "http://ip:port"
                 if "://" in line:
                     proto, rest = line.split("://", 1)
                     if proto.lower() in ("http", "https", "socks4", "socks5"):
-                        line = f"http://{rest}"  # treat all as HTTP CONNECT for simplicity
-                # Basic IP:port check
+                        line = f"http://{rest}"
                 if re.match(r"^\d{1,3}(\.\d{1,3}){3}:\d+$", line.replace("http://", "")):
                     proxies.add(line)
-            print(f"  ✓ {len(proxies)} candidates from {url.split('/')[-1]}")
         except Exception as exc:
             print(f"  ⚠ source failed {url.split('/')[-1]}: {exc}")
     return list(proxies)
 
 
-def _test_proxy(proxy_url: str) -> Optional[str]:
+# ─── proxy session pool ───────────────────────────────────────────────────
+class ProxySessionPool:
     """
-    Return the proxy URL if it can reach Vue's /auth/token and gets a token cookie,
-    else None.
+    Maintains POOL_SIZE validated (proxy_url, curl_cffi.Session) pairs.
+    Each session already has a fresh microservicesToken cookie from validation.
+    Acquire → use → release (ok=True to return, ok=False to discard).
     """
-    try:
-        session = cffi_requests.Session(impersonate="chrome120")
-        resp = session.post(
-            f"{BASE_API}/auth/token",
-            headers=COMMON_HEADERS,
-            proxies={"http": proxy_url, "https": proxy_url},
-            timeout=PROXY_TIMEOUT,
-        )
-        if resp.status_code == 200 and "microservicesToken" in session.cookies:
-            return proxy_url
-    except Exception:
-        pass
-    return None
 
+    def __init__(self, target_size: int, max_concurrency: int):
+        self.target_size = target_size
+        self._available: Queue = Queue()
+        self._sem = threading.Semaphore(max_concurrency)
+        self._candidates: List[str] = []
+        self._used = 0
+        self._lock = threading.Lock()
+        self._validate_attempts = 0
+        self._stats = {"validated": 0, "failed_validation": 0, "died_in_use": 0}
 
-def find_working_proxy() -> Optional[str]:
-    """Fetch proxies, test them concurrently, return the first working one."""
-    print("▸ fetching UK proxies …")
-    candidates = fetch_uk_proxies()
-    if not candidates:
-        print("  ✗ no UK proxy candidates found")
+    # ── auth one proxy ──
+    @staticmethod
+    def _auth_on_proxy(proxy_url: str) -> Optional[cffi_requests.Session]:
+        for profile in IMPERSONATE_PROFILES:
+            try:
+                session = cffi_requests.Session(impersonate=profile)
+                resp = session.post(
+                    f"{BASE_API}/auth/token",
+                    headers=COMMON_HEADERS,
+                    proxies={"http": proxy_url, "https": proxy_url},
+                    timeout=PROXY_TIMEOUT,
+                )
+                if resp.status_code == 200 and "microservicesToken" in session.cookies:
+                    return session
+            except Exception:
+                continue
         return None
 
-    print(f"▸ testing {len(candidates)} proxy(ies) against Vue API …")
-    working = None
-    with ThreadPoolExecutor(max_workers=PROXY_VALIDATION_WORKERS) as pool:
-        futures = {pool.submit(_test_proxy, p): p for p in candidates}
-        for fut in as_completed(futures):
-            result = fut.result()
-            if result:
-                working = result
-                # Cancel remaining futures
-                for f in futures:
-                    f.cancel()
-                break
-
-    if working:
-        print(f"  ✓ working proxy found: {working}")
-    else:
-        print("  ✗ no working UK proxy found")
-    return working
-
-
-# ─── session setup ────────────────────────────────────────────────────────
-def obtain_guest_token_with_proxy(proxy_url: str) -> None:
-    """Create a session through the proxy and obtain a token."""
-    global SESSION, _PROXY_USED
-
-    for profile in IMPERSONATE_PROFILES:
-        session = cffi_requests.Session(impersonate=profile)
-        try:
-            resp = session.post(
-                f"{BASE_API}/auth/token",
-                headers=COMMON_HEADERS,
-                proxies={"http": proxy_url, "https": proxy_url},
-                timeout=30,
-            )
-        except Exception as exc:
-            print(f"  ⚠ {profile} via proxy failed: {exc}")
-            continue
-
-        if resp.status_code == 200 and "microservicesToken" in session.cookies:
-            SESSION = session
-            _PROXY_USED = proxy_url
-            print(f"  ✓ authenticated via proxy ({proxy_url}) using {profile}")
+    # ── refill ──
+    def _fill_pool(self) -> None:
+        need = self.target_size - self._available.qsize()
+        if need <= 0 or self._validate_attempts >= MAX_VALIDATE_ATTEMPTS:
             return
 
-        print(f"  ⚠ {profile} via proxy HTTP {resp.status_code}")
+        with self._lock:
+            if self._used >= len(self._candidates):
+                self._candidates = fetch_uk_proxies()
+                self._used = 0
+                print(f"  · loaded {len(self._candidates)} UK proxy candidates")
+                if not self._candidates:
+                    return
 
-    raise RuntimeError(
-        f"Could not authenticate through proxy {proxy_url} with any profile. "
-        "Proxy may be dead or blocked for this target."
-    )
+            batch_size = min(need * 12, len(self._candidates) - self._used)
+            batch = self._candidates[self._used:self._used + batch_size]
+            self._used += batch_size
+            self._validate_attempts += batch_size
+
+        if not batch:
+            return
+
+        with ThreadPoolExecutor(max_workers=VALIDATE_WORKERS) as ex:
+            futures = {ex.submit(self._auth_on_proxy, p): p for p in batch}
+            for fut in as_completed(futures):
+                if self._available.qsize() >= self.target_size:
+                    for f in futures:
+                        f.cancel()
+                    break
+                try:
+                    session = fut.result()
+                except Exception:
+                    session = None
+                if session:
+                    self._available.put((futures[fut], session))
+                    self._stats["validated"] += 1
+                else:
+                    self._stats["failed_validation"] += 1
+            print(f"  · pool now {self._available.qsize()}/{self.target_size} "
+                  f"(validated={self._stats['validated']}, "
+                  f"dead={self._stats['failed_validation']})")
+
+    # ── acquire ──
+    def acquire(self, timeout: float = 120.0) -> Optional[Tuple[str, cffi_requests.Session]]:
+        if not self._sem.acquire(timeout=timeout):
+            return None
+        try:
+            try:
+                return self._available.get_nowait()
+            except Empty:
+                self._fill_pool()
+                try:
+                    return self._available.get(timeout=timeout)
+                except Empty:
+                    self._sem.release()
+                    return None
+        except Exception:
+            self._sem.release()
+            raise
+
+    # ── release ──
+    def release(self, pair: Tuple[str, cffi_requests.Session], ok: bool) -> None:
+        if ok:
+            self._available.put(pair)
+        else:
+            self._stats["died_in_use"] += 1
+        self._sem.release()
+
+    def stats(self) -> Dict[str, int]:
+        return {**self._stats, "available": self._available.qsize()}
 
 
-# ─── API wrapper ──────────────────────────────────────────────────────────
-def api_get(path: str, **kwargs) -> Dict[str, Any]:
-    assert SESSION is not None, "call obtain_guest_token_with_proxy() first"
-    resp = SESSION.get(
-        f"{BASE_API}{path}",
-        headers=COMMON_HEADERS,
-        proxies={"http": _PROXY_USED, "https": _PROXY_USED} if _PROXY_USED else None,
-        timeout=20,
-        **kwargs,
-    )
-    resp.raise_for_status()
-    return resp.json()
+# ─── robust API wrapper ───────────────────────────────────────────────────
+POOL: Optional[ProxySessionPool] = None
+
+
+def api_get(path: str, retries: int = REQUEST_RETRIES) -> Dict[str, Any]:
+    """GET with automatic proxy rotation + retry."""
+    last_err: Optional[Exception] = None
+    for attempt in range(retries):
+        pair = POOL.acquire()
+        if pair is None:
+            raise RuntimeError("Proxy pool exhausted — no working proxies available")
+        proxy_url, session = pair
+        try:
+            resp = session.get(
+                f"{BASE_API}{path}",
+                headers=COMMON_HEADERS,
+                proxies={"http": proxy_url, "https": proxy_url},
+                timeout=25,
+            )
+            if resp.status_code == 200:
+                POOL.release(pair, ok=True)
+                return resp.json()
+            # Non-200: proxy is probably rate-limited / banned
+            last_err = RuntimeError(f"HTTP {resp.status_code} via {proxy_url}")
+            POOL.release(pair, ok=False)
+        except Exception as exc:
+            last_err = exc
+            POOL.release(pair, ok=False)
+        if attempt < retries - 1:
+            time.sleep(0.5 * (attempt + 1))
+    raise RuntimeError(f"All {retries} attempts failed for {path}: {last_err}")
 
 
 # ─── data fetching ────────────────────────────────────────────────────────
@@ -205,10 +250,10 @@ def fetch_sessions_for_cinema(cinema: Dict[str, Any]) -> List[Dict[str, Any]]:
     return sessions
 
 
-def fetch_seat_stats(session: Dict[str, Any]) -> Dict[str, Any]:
-    cid, sid = session["cinemaId"], session["sessionId"]
+def fetch_seat_stats(sess: Dict[str, Any]) -> Dict[str, Any]:
+    cid, sid = sess["cinemaId"], sess["sessionId"]
     data = api_get(f"/booking/Session/{cid}/{sid}/seats")
-    return {"session": session, "seats": data.get("result", {})}
+    return {"session": sess, "seats": data.get("result", {})}
 
 
 def parse_seat_totals(seat_result: Dict[str, Any]) -> Tuple[int, int]:
@@ -257,21 +302,18 @@ def aggregate(results: List[Dict[str, Any]]) -> Dict[str, Any]:
 
 # ─── main ─────────────────────────────────────────────────────────────────
 def main() -> int:
+    global POOL
     print(f"▸ Vue UK scraper — film={FILM_ID}  date={TARGET_DATE}")
 
-    print("▸ searching for a working UK proxy …")
-    proxy = find_working_proxy()
-    if not proxy:
-        print("✗ no working proxy found. Consider residential proxies or FlareSolverr.",
+    POOL = ProxySessionPool(target_size=POOL_SIZE, max_concurrency=MAX_CONCURRENCY)
+
+    print("▸ seeding proxy pool …")
+    POOL._fill_pool()
+    if POOL._available.qsize() == 0:
+        print("✗ could not validate a single proxy. Try again or use residential proxies.",
               file=sys.stderr)
         return 1
-
-    print("▸ obtaining guest token through proxy …")
-    try:
-        obtain_guest_token_with_proxy(proxy)
-    except Exception as exc:
-        print(f"✗ auth failed: {exc}", file=sys.stderr)
-        return 1
+    print(f"  ✓ pool ready ({POOL._available.qsize()} validated)")
 
     print("▸ fetching cinema list …")
     try:
@@ -282,12 +324,12 @@ def main() -> int:
     print(f"  {len(cinemas)} cinemas")
 
     if not cinemas:
-        print("No cinemas returned.")
+        print("No cinemas returned — nothing to do.")
         return 0
 
     print("▸ fetching sessions …")
     all_sessions: List[Dict[str, Any]] = []
-    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
+    with ThreadPoolExecutor(max_workers=MAX_CONCURRENCY) as pool:
         futures = {pool.submit(fetch_sessions_for_cinema, c): c for c in cinemas}
         for fut in as_completed(futures):
             c = futures[fut]
@@ -302,19 +344,22 @@ def main() -> int:
 
     print("▸ fetching seat maps …")
     seat_results: List[Dict[str, Any]] = []
-    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
+    failed_sessions: List[Dict[str, Any]] = []
+    with ThreadPoolExecutor(max_workers=MAX_CONCURRENCY) as pool:
         futures = {pool.submit(fetch_seat_stats, s): s for s in all_sessions}
-        done = failed = 0
+        done = 0
         for fut in as_completed(futures):
             done += 1
             sess = futures[fut]
             try:
                 seat_results.append(fut.result())
             except Exception as exc:
-                failed += 1
-                print(f"  ✗ seats {sess['cinemaId']}/{sess['sessionId']}: {exc}")
-            if done % 20 == 0 or done == len(all_sessions):
-                print(f"    … {done}/{len(all_sessions)} ({failed} failed)")
+                failed_sessions.append(sess)
+                if len(failed_sessions) <= 10:
+                    print(f"  ✗ seats {sess['cinemaId']}/{sess['sessionId']}: {exc}")
+            if done % 10 == 0 or done == len(all_sessions):
+                print(f"    … {done}/{len(all_sessions)} ({len(failed_sessions)} failed) "
+                      f"| pool: {POOL.stats()}")
 
     agg = aggregate(seat_results)
     if not agg:
@@ -337,14 +382,15 @@ def main() -> int:
     print(f"  ATP        : £{atp:.2f}")
     print(f"  ≥50 % FF   : {row['FF']}")
     print(f"  ≥90 % HF   : {row['HF']}")
-    print(f"  Proxy      : {_PROXY_USED}")
+    print(f"  Pool stats : {POOL.stats()}")
     print("═" * 72)
 
     out = {
         "date": TARGET_DATE, "filmId": FILM_ID, "aggregate": row,
-        "sessions": len(all_sessions), "seats_fetched": len(seat_results),
-        "seats_failed": len(all_sessions) - len(seat_results),
-        "proxy": _PROXY_USED,
+        "sessions_total": len(all_sessions),
+        "seats_fetched": len(seat_results),
+        "seats_failed": len(failed_sessions),
+        "pool_stats": POOL.stats(),
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
     fname = f"vue_king_{TARGET_DATE}.json"
