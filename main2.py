@@ -2,13 +2,10 @@
 """
 Vue UK — King advance bookings scraper (2026-12-24)
 
-Cloudflare bypass via FlareSolverr:
-  • flatesolverr-session provides a drop-in requests.Session that routes
-    requests through a FlareSolverr Docker container.
-  • FlareSolverr launches undetected Chrome, solves the challenge, and
-    returns cookies that the session reuses for all subsequent API calls.
-
-Requires: a running FlareSolverr container on http://localhost:8191/v1
+Cloudflare bypass via FlareSolverr RPC:
+  • Calls FlareSolverr's /v1 API directly with cmd="request.get".
+  • Solves the challenge on myvue.com, harvests cookies, then uses
+    curl_cffi for fast API calls.
 """
 
 import json
@@ -19,14 +16,15 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Dict, List, Optional, Tuple
 
-from flaresolverr_session import Session
+import requests
+from curl_cffi import requests as cffi_requests
 
 # ─── config ────────────────────────────────────────────────────────────────
 FILM_ID = "HO00021059"
 TARGET_DATE = "2026-12-24"
 BASE_API = "https://www.myvue.com/api/microservice"
 FLARESOLVERR_URL = "http://localhost:8191/v1"
-MAX_WORKERS = 4  # FlareSolverr launches a browser per request — keep low
+MAX_WORKERS = 8
 
 COMMON_HEADERS = {
     "Accept": "application/json, text/plain, */*",
@@ -40,47 +38,73 @@ COMMON_HEADERS = {
     "sec-ch-ua-platform": '"Windows"',
 }
 
-SESSION: Optional[Session] = None
+SESSION: Optional[cffi_requests.Session] = None
 
 
-# ─── session setup ─────────────────────────────────────────────────────────
-def init_session() -> None:
+# ─── FlareSolverr RPC ─────────────────────────────────────────────────────
+def solve_challenge_via_flaresolverr(target_url: str = "https://www.myvue.com/",
+                                      max_timeout_ms: int = 120000) -> Dict[str, Any]:
     """
-    Create a FlareSolverr-backed session.
-    The first call to /auth/token will trigger Cloudflare challenge solving.
+    Ask FlareSolverr to GET a real page, solve the Cloudflare challenge,
+    and return the solution (cookies + user-agent + HTML).
     """
-    global SESSION
-    print("▸ initialising FlareSolverr session …")
-    SESSION = Session(FLARESOLVERR_URL, session_id="vue-king")
-
-    # Warm-up call: this triggers FlareSolverr to solve the challenge
-    # and store the resulting cookies (microservicesToken, cf_clearance, etc.)
+    payload = {
+        "cmd": "request.get",
+        "url": target_url,
+        "maxTimeout": max_timeout_ms,
+        "returnOnlyCookies": False,
+    }
+    print(f"▸ asking FlareSolverr to solve challenge on {target_url} …")
     try:
-        resp = SESSION.post(
-            f"{BASE_API}/auth/token",
-            headers=COMMON_HEADERS,
-            timeout=120,  # FlareSolverr needs time to launch Chrome + solve
-        )
+        resp = requests.post(FLARESOLVERR_URL, json=payload, timeout=max_timeout_ms / 1000 + 30)
         resp.raise_for_status()
-        print("  ✓ session ready — Cloudflare challenge solved")
+        data = resp.json()
     except Exception as exc:
-        print(f"✗ FlareSolverr session init failed: {exc}", file=sys.stderr)
-        raise
+        raise RuntimeError(f"FlareSolverr RPC failed: {exc}") from exc
+
+    if data.get("status") != "ok":
+        raise RuntimeError(
+            f"FlareSolverr could not solve challenge: {data.get('message')}\n"
+            "→ Increase maxTimeout, give the container more CPU/RAM, "
+            "or check `docker logs flaresolverr`."
+        )
+
+    solution = data["solution"]
+    print(f"  ✓ challenge solved ({len(solution.get('cookies', []))} cookies returned)")
+    return solution
 
 
+def build_session_from_flaresolverr(solution: Dict[str, Any]) -> None:
+    """Inject FlareSolverr cookies + UA into a fast curl_cffi session."""
+    global SESSION
+    SESSION = cffi_requests.Session(impersonate="chrome131")
+    for cookie in solution.get("cookies", []):
+        SESSION.cookies.set(
+            cookie["name"],
+            cookie["value"],
+            domain=cookie.get("domain", ".myvue.com"),
+            path=cookie.get("path", "/"),
+        )
+    ua = solution.get("userAgent")
+    if ua:
+        SESSION.headers["User-Agent"] = ua
+    print(f"  ✓ curl_cffi session seeded with {len(solution.get('cookies', []))} cookies")
+
+
+# ─── API wrapper ──────────────────────────────────────────────────────────
 def api_get(path: str, **kwargs) -> Dict[str, Any]:
-    assert SESSION is not None, "call init_session() first"
+    assert SESSION is not None, "call build_session_from_flaresolverr() first"
     resp = SESSION.get(
         f"{BASE_API}{path}",
         headers=COMMON_HEADERS,
-        timeout=60,
+        timeout=20,
         **kwargs,
     )
     resp.raise_for_status()
     return resp.json()
 
 
-# ─── data fetching ─────────────────────────────────────────────────────────
+# ─── data fetching (unchanged) ────────────────────────────────────────────
 def fetch_cinemas() -> List[Dict[str, Any]]:
     data = api_get(f"/showings/cinemas?filmId={FILM_ID}")
     result = data.get("result") or []
@@ -116,7 +140,7 @@ def fetch_seat_stats(sess: Dict[str, Any]) -> Dict[str, Any]:
     return {"session": sess, "seats": data.get("result", {})}
 
 
-# ─── parsing & aggregation (same as before) ───────────────────────────────
+# ─── parsing & aggregation (unchanged) ────────────────────────────────────
 def parse_seat_totals(seat_result: Dict[str, Any]) -> Tuple[int, int]:
     total = sold = 0
     for row in seat_result.get("seatRows", []) or []:
@@ -166,8 +190,16 @@ def main() -> int:
     print(f"▸ Vue UK scraper — film={FILM_ID}  date={TARGET_DATE}")
     t_start = time.time()
 
-    init_session()
+    # ── 1. solve challenge via FlareSolverr ──
+    try:
+        solution = solve_challenge_via_flaresolverr("https://www.myvue.com/")
+    except Exception as exc:
+        print(f"✗ FlareSolverr failed: {exc}", file=sys.stderr)
+        return 1
 
+    build_session_from_flaresolverr(solution)
+
+    # ── 2. fetch data via fast curl_cffi ──
     print("▸ fetching cinema list …")
     try:
         cinemas = fetch_cinemas()
@@ -210,7 +242,7 @@ def main() -> int:
                 failed_sessions.append(sess)
                 if len(failed_sessions) <= 10:
                     print(f"  ✗ seats {sess['cinemaId']}/{sess['sessionId']}: {exc}")
-            if done % 5 == 0 or done == len(all_sessions):
+            if done % 10 == 0 or done == len(all_sessions):
                 print(f"    … {done}/{len(all_sessions)} ({len(failed_sessions)} failed)")
 
     elapsed = time.time() - t_start
@@ -239,9 +271,7 @@ def main() -> int:
     print("═" * 72)
 
     out = {
-        "date": TARGET_DATE,
-        "filmId": FILM_ID,
-        "aggregate": row,
+        "date": TARGET_DATE, "filmId": FILM_ID, "aggregate": row,
         "sessions_total": len(all_sessions),
         "seats_fetched": len(seat_results),
         "seats_failed": len(failed_sessions),
