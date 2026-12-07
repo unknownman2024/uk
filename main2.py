@@ -2,44 +2,31 @@
 """
 Vue UK — King advance bookings scraper (2026-12-24)
 
-Speed + freshness changes:
-  • Pulls from ProxyScrape (5-min), Proxifly (5-min), ClearProxy (5-min),
-    komutan234 (1-2 min), and xyzs996 (30-min) — all GitHub-hosted.
-  • Initial seed batch is 20× pool size (was 3×) so a stale snapshot
-    can't zero the pool.
-  • Validation timeout 10 s (was 8 s) — enough for real TLS handshakes.
-  • Removed the ipinfo.io pre-check (was causing false negatives).
+Cloudflare bypass via FlareSolverr:
+  • flatesolverr-session provides a drop-in requests.Session that routes
+    requests through a FlareSolverr Docker container.
+  • FlareSolverr launches undetected Chrome, solves the challenge, and
+    returns cookies that the session reuses for all subsequent API calls.
 
-Requires: pip install curl_cffi
+Requires: a running FlareSolverr container on http://localhost:8191/v1
 """
 
 import json
 import re
 import sys
-import threading
 import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from queue import Empty, Queue
 from typing import Any, Dict, List, Optional, Tuple
 
-from curl_cffi import requests as cffi_requests
+from flaresolverr_session import Session
 
 # ─── config ────────────────────────────────────────────────────────────────
 FILM_ID = "HO00021059"
 TARGET_DATE = "2026-12-24"
 BASE_API = "https://www.myvue.com/api/microservice"
-
-# ── speed / resilience tuning ──
-POOL_SIZE              = 6
-MAX_CONCURRENCY        = 3
-REQUEST_RETRIES        = 5
-PROXY_TIMEOUT          = 10      # was 8 — gives slow proxies a fair chance
-VALIDATE_WORKERS       = 200     # was 100 — validate far more in parallel
-MAX_VALIDATE_ATTEMPTS  = 600     # was 500
-INITIAL_SEED_MULTIPLIER = 20     # was 3 — huge first batch
-
-IMPERSONATE_PROFILES = ["chrome131", "chrome124", "chrome120", "safari18_0", "edge101"]
+FLARESOLVERR_URL = "http://localhost:8191/v1"
+MAX_WORKERS = 4  # FlareSolverr launches a browser per request — keep low
 
 COMMON_HEADERS = {
     "Accept": "application/json, text/plain, */*",
@@ -53,206 +40,47 @@ COMMON_HEADERS = {
     "sec-ch-ua-platform": '"Windows"',
 }
 
-# ── FAST-REFRESH GITHUB SOURCES ──
-UK_PROXY_SOURCES = [
-    # ProxyScrape GB HTTP — refreshed every 5 min via jsDelivr CDN
-    "https://cdn.jsdelivr.net/gh/proxyscrape/free-proxy-list@main/proxies/countries/GB/http/data.txt",
-    # ProxyScrape GB SOCKS5 — refreshed every 5 min
-    "https://cdn.jsdelivr.net/gh/proxyscrape/free-proxy-list@main/proxies/countries/GB/socks5/data.txt",
-    # Proxifly GB — refreshed every 5 min
-    "https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/countries/GB/data.txt",
-    # ClearProxy — all HTTP, checked every 5 min (filtered for GB client-side)
-    "https://raw.githubusercontent.com/ClearProxy/checked-proxy-list/main/http/raw/all.txt",
-    # komutan234 — refreshed every 1-2 min (huge pool, we filter)
-    "https://raw.githubusercontent.com/komutan234/Proxy-List-Free/main/proxies/http.txt",
-    # xyzs996 — GB-only, verified every 30 min
-    "https://raw.githubusercontent.com/xyzs996/free-proxy-health-list/main/proxies/countries/gb/data.txt",
-]
+SESSION: Optional[Session] = None
 
 
-# ─── proxy list fetching (parallel) ───────────────────────────────────────
-def fetch_uk_proxies() -> List[str]:
-    proxies: set = set()
-    lock = threading.Lock()
-
-    def _fetch_one(url: str) -> None:
-        try:
-            resp = cffi_requests.get(url, impersonate="chrome120", timeout=10)
-            if resp.status_code != 200:
-                return
-            local = set()
-            for line in resp.text.splitlines():
-                line = line.strip()
-                if not line or line.startswith("#"):
-                    continue
-                # Normalise protocol://ip:port -> http://ip:port
-                if "://" in line:
-                    proto, rest = line.split("://", 1)
-                    if proto.lower() in ("http", "https", "socks4", "socks5"):
-                        line = f"http://{rest}"
-                raw = line.replace("http://", "")
-                if re.match(r"^\d{1,3}(\.\d{1,3}){3}:\d+$", raw):
-                    local.add(line)
-            with lock:
-                proxies.update(local)
-            print(f"  · {len(local)} from {url.split('/')[-1]}")
-        except Exception as exc:
-            print(f"  ⚠ source failed {url.split('/')[-1]}: {exc}")
-
-    with ThreadPoolExecutor(max_workers=len(UK_PROXY_SOURCES)) as ex:
-        list(ex.map(_fetch_one, UK_PROXY_SOURCES))
-
-    return list(proxies)
-
-
-# ─── full auth validation ─────────────────────────────────────────────────
-def _auth_on_proxy(proxy_url: str) -> Optional[cffi_requests.Session]:
+# ─── session setup ─────────────────────────────────────────────────────────
+def init_session() -> None:
     """
-    Try each impersonation profile.
-    Removed the ipinfo pre-check — it was causing false negatives.
+    Create a FlareSolverr-backed session.
+    The first call to /auth/token will trigger Cloudflare challenge solving.
     """
-    for profile in IMPERSONATE_PROFILES:
-        try:
-            session = cffi_requests.Session(impersonate=profile)
-            resp = session.post(
-                f"{BASE_API}/auth/token",
-                headers=COMMON_HEADERS,
-                proxies={"http": proxy_url, "https": proxy_url},
-                timeout=PROXY_TIMEOUT,
-            )
-            if resp.status_code == 200 and "microservicesToken" in session.cookies:
-                return session
-        except Exception:
-            continue
-    return None
+    global SESSION
+    print("▸ initialising FlareSolverr session …")
+    SESSION = Session(FLARESOLVERR_URL, session_id="vue-king")
 
-
-# ─── pool ─────────────────────────────────────────────────────────────────
-class FastProxyPool:
-    def __init__(self, target_size: int, max_concurrency: int):
-        self.target_size = target_size
-        self._available: Queue = Queue()
-        self._sem = threading.Semaphore(max_concurrency)
-        self._candidates: List[str] = []
-        self._used = 0
-        self._lock = threading.Lock()
-        self._validate_attempts = 0
-        self._stats = {"validated": 0, "failed_validation": 0, "died_in_use": 0}
-        self._seeded = False
-
-    def _fill_pool(self, initial: bool = False) -> None:
-        need = self.target_size - self._available.qsize()
-        if need <= 0 or self._validate_attempts >= MAX_VALIDATE_ATTEMPTS:
-            return
-
-        with self._lock:
-            if self._used >= len(self._candidates):
-                self._candidates = fetch_uk_proxies()
-                self._used = 0
-                if not self._candidates:
-                    return
-
-            multiplier = INITIAL_SEED_MULTIPLIER if initial else 6
-            batch_size = min(
-                need * multiplier,
-                len(self._candidates) - self._used,
-                MAX_VALIDATE_ATTEMPTS - self._validate_attempts,
-            )
-            batch = self._candidates[self._used : self._used + batch_size]
-            self._used += batch_size
-            self._validate_attempts += batch_size
-
-        if not batch:
-            return
-
-        print(f"  · validating {len(batch)} candidate(s) …")
-        with ThreadPoolExecutor(max_workers=VALIDATE_WORKERS) as ex:
-            futures = {ex.submit(_auth_on_proxy, p): p for p in batch}
-            for fut in as_completed(futures):
-                if self._available.qsize() >= self.target_size:
-                    for f in futures:
-                        f.cancel()
-                    break
-                try:
-                    session = fut.result()
-                except Exception:
-                    session = None
-                if session:
-                    self._available.put((futures[fut], session))
-                    self._stats["validated"] += 1
-                else:
-                    self._stats["failed_validation"] += 1
-
-        self._seeded = True
-        print(
-            f"  · pool now {self._available.qsize()}/{self.target_size} "
-            f"(validated={self._stats['validated']}, "
-            f"dead={self._stats['failed_validation']})"
+    # Warm-up call: this triggers FlareSolverr to solve the challenge
+    # and store the resulting cookies (microservicesToken, cf_clearance, etc.)
+    try:
+        resp = SESSION.post(
+            f"{BASE_API}/auth/token",
+            headers=COMMON_HEADERS,
+            timeout=120,  # FlareSolverr needs time to launch Chrome + solve
         )
-
-    def seed(self) -> None:
-        self._fill_pool(initial=True)
-
-    def acquire(self, timeout: float = 60.0) -> Optional[Tuple[str, cffi_requests.Session]]:
-        if not self._sem.acquire(timeout=timeout):
-            return None
-        try:
-            try:
-                return self._available.get_nowait()
-            except Empty:
-                self._fill_pool()
-                try:
-                    return self._available.get(timeout=timeout)
-                except Empty:
-                    self._sem.release()
-                    return None
-        except Exception:
-            self._sem.release()
-            raise
-
-    def release(self, pair: Tuple[str, cffi_requests.Session], ok: bool) -> None:
-        if ok:
-            self._available.put(pair)
-        else:
-            self._stats["died_in_use"] += 1
-        self._sem.release()
-
-    def stats(self) -> Dict[str, int]:
-        return {**self._stats, "available": self._available.qsize()}
+        resp.raise_for_status()
+        print("  ✓ session ready — Cloudflare challenge solved")
+    except Exception as exc:
+        print(f"✗ FlareSolverr session init failed: {exc}", file=sys.stderr)
+        raise
 
 
-POOL: Optional[FastProxyPool] = None
+def api_get(path: str, **kwargs) -> Dict[str, Any]:
+    assert SESSION is not None, "call init_session() first"
+    resp = SESSION.get(
+        f"{BASE_API}{path}",
+        headers=COMMON_HEADERS,
+        timeout=60,
+        **kwargs,
+    )
+    resp.raise_for_status()
+    return resp.json()
 
 
-# ─── API ──────────────────────────────────────────────────────────────────
-def api_get(path: str, retries: int = REQUEST_RETRIES) -> Dict[str, Any]:
-    last_err: Optional[Exception] = None
-    for attempt in range(retries):
-        pair = POOL.acquire()
-        if pair is None:
-            raise RuntimeError("Proxy pool exhausted")
-        proxy_url, session = pair
-        try:
-            resp = session.get(
-                f"{BASE_API}{path}",
-                headers=COMMON_HEADERS,
-                proxies={"http": proxy_url, "https": proxy_url},
-                timeout=20,
-            )
-            if resp.status_code == 200:
-                POOL.release(pair, ok=True)
-                return resp.json()
-            last_err = RuntimeError(f"HTTP {resp.status_code} via {proxy_url}")
-            POOL.release(pair, ok=False)
-        except Exception as exc:
-            last_err = exc
-            POOL.release(pair, ok=False)
-        if attempt < retries - 1:
-            time.sleep(0.3 * (attempt + 1))
-    raise RuntimeError(f"All {retries} attempts failed for {path}: {last_err}")
-
-
-# ─── data fetching ────────────────────────────────────────────────────────
+# ─── data fetching ─────────────────────────────────────────────────────────
 def fetch_cinemas() -> List[Dict[str, Any]]:
     data = api_get(f"/showings/cinemas?filmId={FILM_ID}")
     result = data.get("result") or []
@@ -272,15 +100,13 @@ def fetch_sessions_for_cinema(cinema: Dict[str, Any]) -> List[Dict[str, Any]]:
             if (group.get("date") or "")[:10] != TARGET_DATE:
                 continue
             for sess in group.get("sessions", []):
-                sessions.append(
-                    {
-                        "cinemaId": cinema_id,
-                        "cinemaName": cinema_name,
-                        "sessionId": sess["sessionId"],
-                        "date": TARGET_DATE,
-                        "formattedPrice": sess.get("formattedPrice", "0"),
-                    }
-                )
+                sessions.append({
+                    "cinemaId": cinema_id,
+                    "cinemaName": cinema_name,
+                    "sessionId": sess["sessionId"],
+                    "date": TARGET_DATE,
+                    "formattedPrice": sess.get("formattedPrice", "0"),
+                })
     return sessions
 
 
@@ -290,6 +116,7 @@ def fetch_seat_stats(sess: Dict[str, Any]) -> Dict[str, Any]:
     return {"session": sess, "seats": data.get("result", {})}
 
 
+# ─── parsing & aggregation (same as before) ───────────────────────────────
 def parse_seat_totals(seat_result: Dict[str, Any]) -> Tuple[int, int]:
     total = sold = 0
     for row in seat_result.get("seatRows", []) or []:
@@ -307,10 +134,8 @@ def parse_seat_totals(seat_result: Dict[str, Any]) -> Tuple[int, int]:
 
 def aggregate(results: List[Dict[str, Any]]) -> Dict[str, Any]:
     agg: Dict[str, Dict[str, Any]] = defaultdict(
-        lambda: {
-            "shows": 0, "tickets": 0, "capacity": 0, "gross": 0.0,
-            "theatres": set(), "FF": 0, "HF": 0,
-        }
+        lambda: {"shows": 0, "tickets": 0, "capacity": 0, "gross": 0.0,
+                 "theatres": set(), "FF": 0, "HF": 0}
     )
     for r in results:
         sess = r["session"]
@@ -338,23 +163,10 @@ def aggregate(results: List[Dict[str, Any]]) -> Dict[str, Any]:
 
 # ─── main ─────────────────────────────────────────────────────────────────
 def main() -> int:
-    global POOL
     print(f"▸ Vue UK scraper — film={FILM_ID}  date={TARGET_DATE}")
     t_start = time.time()
 
-    POOL = FastProxyPool(target_size=POOL_SIZE, max_concurrency=MAX_CONCURRENCY)
-
-    print("▸ seeding proxy pool (fast-refresh sources) …")
-    POOL.seed()
-    if POOL._available.qsize() == 0:
-        print(
-            "✗ still zero proxies after aggressive seeding.\n"
-            "  → All 6 sources returned unusable proxies simultaneously.\n"
-            "  → Try again in 2–3 min (komutan234 refreshes every 1–2 min).",
-            file=sys.stderr,
-        )
-        return 1
-    print(f"  ✓ pool ready ({POOL._available.qsize()} validated)")
+    init_session()
 
     print("▸ fetching cinema list …")
     try:
@@ -370,7 +182,7 @@ def main() -> int:
 
     print("▸ fetching sessions …")
     all_sessions: List[Dict[str, Any]] = []
-    with ThreadPoolExecutor(max_workers=MAX_CONCURRENCY) as pool:
+    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
         futures = {pool.submit(fetch_sessions_for_cinema, c): c for c in cinemas}
         for fut in as_completed(futures):
             c = futures[fut]
@@ -386,7 +198,7 @@ def main() -> int:
     print("▸ fetching seat maps …")
     seat_results: List[Dict[str, Any]] = []
     failed_sessions: List[Dict[str, Any]] = []
-    with ThreadPoolExecutor(max_workers=MAX_CONCURRENCY) as pool:
+    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
         futures = {pool.submit(fetch_seat_stats, s): s for s in all_sessions}
         done = 0
         for fut in as_completed(futures):
@@ -398,11 +210,8 @@ def main() -> int:
                 failed_sessions.append(sess)
                 if len(failed_sessions) <= 10:
                     print(f"  ✗ seats {sess['cinemaId']}/{sess['sessionId']}: {exc}")
-            if done % 10 == 0 or done == len(all_sessions):
-                print(
-                    f"    … {done}/{len(all_sessions)} ({len(failed_sessions)} failed) "
-                    f"| pool: {POOL.stats()}"
-                )
+            if done % 5 == 0 or done == len(all_sessions):
+                print(f"    … {done}/{len(all_sessions)} ({len(failed_sessions)} failed)")
 
     elapsed = time.time() - t_start
     agg = aggregate(seat_results)
@@ -426,7 +235,6 @@ def main() -> int:
     print(f"  ATP        : £{atp:.2f}")
     print(f"  ≥50 % FF   : {row['FF']}")
     print(f"  ≥90 % HF   : {row['HF']}")
-    print(f"  Pool stats : {POOL.stats()}")
     print(f"  Total time : {elapsed:.1f}s")
     print("═" * 72)
 
@@ -437,7 +245,6 @@ def main() -> int:
         "sessions_total": len(all_sessions),
         "seats_fetched": len(seat_results),
         "seats_failed": len(failed_sessions),
-        "pool_stats": POOL.stats(),
         "elapsed_seconds": round(elapsed, 1),
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
