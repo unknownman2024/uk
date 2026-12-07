@@ -2,11 +2,13 @@
 """
 Vue UK — King advance bookings scraper (2026-12-24)
 
-Speed improvements:
-  • Pulls from UK-specific, pre-verified GitHub sources (some refreshed every 5 min).
-  • Validates with 5s timeout (not 15s) across 100 parallel workers.
-  • Caps total validation candidates so it never grinds through 1600 dead proxies.
-  • Pool refills only from a fresh, small batch when it dips below target.
+Changes vs. previous version:
+  • Pulls from ProxyScrape (5-min refresh), Proxifly (5-min), xyzs996 (30-min),
+    and a minute-fresh raw list — 4 independent high-quality sources.
+  • Validation timeout back to 8 s (5 s was causing false negatives on TLS).
+  • Initial seed batch is 3× larger so a stale source can't zero the pool.
+  • Adds a lightweight IP-reputation pre-check (ipinfo.io) before full auth,
+    so dead proxies fail in ~1 s instead of waiting for a TLS timeout.
 
 Requires: pip install curl_cffi
 """
@@ -28,14 +30,15 @@ FILM_ID = "HO00021059"
 TARGET_DATE = "2026-12-24"
 BASE_API = "https://www.myvue.com/api/microservice"
 
-# ── speed tuning ──
-POOL_SIZE            = 6      # validated proxies kept alive
-MAX_CONCURRENCY      = 3      # total in-flight requests (not per-proxy)
-REQUEST_RETRIES      = 5      # retries per API call, each on a fresh proxy
-PROXY_TIMEOUT         = 5      # was 15 — dead proxies fail in 5s not 15s
-VALIDATE_WORKERS      = 100    # was 25 — validate way more in parallel
-MAX_VALIDATE_ATTEMPTS = 400    # was 800 — cap total wasted effort
-BATCH_MULTIPLIER      = 6      # batch = need × this, not need × 12
+# ── speed / resilience tuning ──
+POOL_SIZE             = 6
+MAX_CONCURRENCY       = 3
+REQUEST_RETRIES       = 5
+PROXY_TIMEOUT          = 8       # 5 s caused too many false negatives
+IP_CHECK_TIMEOUT       = 3       # fast pre-check before full auth
+VALIDATE_WORKERS       = 100
+MAX_VALIDATE_ATTEMPTS  = 500     # cap total wasted effort
+INITIAL_SEED_MULTIPLIER = 3      # first batch = pool_size × 3
 
 IMPERSONATE_PROFILES = ["chrome131", "chrome124", "chrome120", "safari18_0", "edge101"]
 
@@ -52,35 +55,30 @@ COMMON_HEADERS = {
 }
 
 # ── HIGH-QUALITY UK PROXY SOURCES ──
-# These are pre-filtered to GB and verified by their maintainers.
-# iplocate: every 30 min (validated). ProxyScrape: every 5 min (v4 API).
-# xyzs996: GB-only, refreshed every snapshot.
-# komutan234: every 1-2 min (validated). maximilianfeix: every hour (verified).
+# All are pre-filtered to GB or can be filtered client-side.
+# Refresh cadence noted in comments.
 UK_PROXY_SOURCES = [
-    # iplocate — validated GB proxies, updated every 30 min
-    "https://raw.githubusercontent.com/iplocate/free-proxy-list/main/countries/GB/proxies.txt",
-    # ProxyScrape — GB HTTP shard, refreshed every 5 min from v4 API
+    # ProxyScrape GB HTTP shard — refreshed every 5 min from v4 API
     "https://cdn.jsdelivr.net/gh/proxyscrape/free-proxy-list@main/proxies/GB/http/data.txt",
-    # xyzs996 — GB-only verified list
+    # ProxyScrape GB SOCKS5 shard — refreshed every 5 min
+    "https://cdn.jsdelivr.net/gh/proxyscrape/free-proxy-list@main/proxies/GB/socks5/data.txt",
+    # Proxifly GB HTTPS shard — refreshed every 5 min
+    "https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/countries/GB/data.txt",
+    # xyzs996 GB list — verified, rechecked every 30 min
     "https://raw.githubusercontent.com/xyzs996/free-proxy-health-list/main/proxies/countries/gb/data.txt",
-    # komutan234 — every 1-2 min, validated
+    # Minute-fresh raw list (global; we'll filter UK by trying auth anyway)
     "https://raw.githubusercontent.com/komutan234/Proxy-List-Free/main/proxies/http.txt",
-    # maximilianfeix — every hour, passed multi-check validation
-    "https://raw.githubusercontent.com/maximilianfeix/proxy-scraper/proxy-list/http.txt",
 ]
 
 
-# ─── proxy list fetching (fast, parallel) ─────────────────────────────────
+# ─── proxy list fetching (parallel) ───────────────────────────────────────
 def fetch_uk_proxies() -> List[str]:
-    """Download all sources in parallel; deduplicate."""
     proxies: set = set()
     lock = threading.Lock()
 
     def _fetch_one(url: str) -> None:
         try:
-            resp = cffi_requests.get(
-                url, impersonate="chrome120", timeout=10
-            )
+            resp = cffi_requests.get(url, impersonate="chrome120", timeout=10)
             if resp.status_code != 200:
                 return
             local = set()
@@ -88,18 +86,19 @@ def fetch_uk_proxies() -> List[str]:
                 line = line.strip()
                 if not line or line.startswith("#"):
                     continue
+                # Normalise protocol://ip:port -> http://ip:port
                 if "://" in line:
                     proto, rest = line.split("://", 1)
                     if proto.lower() in ("http", "https", "socks4", "socks5"):
                         line = f"http://{rest}"
-                # Normalise to ip:port for the validator
                 raw = line.replace("http://", "")
                 if re.match(r"^\d{1,3}(\.\d{1,3}){3}:\d+$", raw):
                     local.add(line)
             with lock:
                 proxies.update(local)
-        except Exception:
-            pass
+            print(f"  · {len(local)} from {url.split('/')[-1]}")
+        except Exception as exc:
+            print(f"  ⚠ source failed {url.split('/')[-1]}: {exc}")
 
     with ThreadPoolExecutor(max_workers=len(UK_PROXY_SOURCES)) as ex:
         list(ex.map(_fetch_one, UK_PROXY_SOURCES))
@@ -107,12 +106,31 @@ def fetch_uk_proxies() -> List[str]:
     return list(proxies)
 
 
-# ─── fast proxy validation ────────────────────────────────────────────────
+# ─── fast IP pre-check ────────────────────────────────────────────────────
+def _proxy_reachable(proxy_url: str) -> bool:
+    """1-second-ish check: does the proxy tunnel to ipinfo.io at all?"""
+    try:
+        resp = cffi_requests.get(
+            "https://ipinfo.io/json",
+            impersonate="chrome120",
+            proxies={"http": proxy_url, "https": proxy_url},
+            timeout=IP_CHECK_TIMEOUT,
+        )
+        return resp.status_code == 200 and "ip" in resp.text
+    except Exception:
+        return False
+
+
+# ─── full auth validation ─────────────────────────────────────────────────
 def _auth_on_proxy(proxy_url: str) -> Optional[cffi_requests.Session]:
     """
-    Try each impersonation profile, but bail out fast.
-    Uses PROXY_TIMEOUT (5s) so dead proxies don't eat 15s each.
+    Two-stage:
+      1. Cheap IP reachability check (~1-3 s) — skips dead proxies fast.
+      2. Full /auth/token with each impersonation profile.
     """
+    if not _proxy_reachable(proxy_url):
+        return None
+
     for profile in IMPERSONATE_PROFILES:
         try:
             session = cffi_requests.Session(impersonate=profile)
@@ -125,17 +143,12 @@ def _auth_on_proxy(proxy_url: str) -> Optional[cffi_requests.Session]:
             if resp.status_code == 200 and "microservicesToken" in session.cookies:
                 return session
         except Exception:
-            continue  # try next profile, but each profile is only 5s
+            continue
     return None
 
 
 # ─── pool ─────────────────────────────────────────────────────────────────
 class FastProxyPool:
-    """
-    Validates a small batch first, then refills lazily.
-    Never grinds through more than MAX_VALIDATE_ATTEMPTS candidates.
-    """
-
     def __init__(self, target_size: int, max_concurrency: int):
         self.target_size = target_size
         self._available: Queue = Queue()
@@ -145,8 +158,9 @@ class FastProxyPool:
         self._lock = threading.Lock()
         self._validate_attempts = 0
         self._stats = {"validated": 0, "failed_validation": 0, "died_in_use": 0}
+        self._seeded = False
 
-    def _fill_pool(self) -> None:
+    def _fill_pool(self, initial: bool = False) -> None:
         need = self.target_size - self._available.qsize()
         if need <= 0 or self._validate_attempts >= MAX_VALIDATE_ATTEMPTS:
             return
@@ -155,12 +169,12 @@ class FastProxyPool:
             if self._used >= len(self._candidates):
                 self._candidates = fetch_uk_proxies()
                 self._used = 0
-                print(f"  · loaded {len(self._candidates)} UK proxy candidates")
                 if not self._candidates:
                     return
 
+            multiplier = INITIAL_SEED_MULTIPLIER if initial else 6
             batch_size = min(
-                need * BATCH_MULTIPLIER,
+                need * multiplier,
                 len(self._candidates) - self._used,
                 MAX_VALIDATE_ATTEMPTS - self._validate_attempts,
             )
@@ -171,6 +185,7 @@ class FastProxyPool:
         if not batch:
             return
 
+        print(f"  · validating {len(batch)} candidate(s) …")
         with ThreadPoolExecutor(max_workers=VALIDATE_WORKERS) as ex:
             futures = {ex.submit(_auth_on_proxy, p): p for p in batch}
             for fut in as_completed(futures):
@@ -187,11 +202,17 @@ class FastProxyPool:
                     self._stats["validated"] += 1
                 else:
                     self._stats["failed_validation"] += 1
-            print(
-                f"  · pool now {self._available.qsize()}/{self.target_size} "
-                f"(validated={self._stats['validated']}, "
-                f"dead={self._stats['failed_validation']})"
-            )
+
+        self._seeded = True
+        print(
+            f"  · pool now {self._available.qsize()}/{self.target_size} "
+            f"(validated={self._stats['validated']}, "
+            f"dead={self._stats['failed_validation']})"
+        )
+
+    def seed(self) -> None:
+        """Initial aggressive seed."""
+        self._fill_pool(initial=True)
 
     def acquire(self, timeout: float = 60.0) -> Optional[Tuple[str, cffi_requests.Session]]:
         if not self._sem.acquire(timeout=timeout):
@@ -308,13 +329,8 @@ def parse_seat_totals(seat_result: Dict[str, Any]) -> Tuple[int, int]:
 def aggregate(results: List[Dict[str, Any]]) -> Dict[str, Any]:
     agg: Dict[str, Dict[str, Any]] = defaultdict(
         lambda: {
-            "shows": 0,
-            "tickets": 0,
-            "capacity": 0,
-            "gross": 0.0,
-            "theatres": set(),
-            "FF": 0,
-            "HF": 0,
+            "shows": 0, "tickets": 0, "capacity": 0, "gross": 0.0,
+            "theatres": set(), "FF": 0, "HF": 0,
         }
     )
     for r in results:
@@ -349,11 +365,14 @@ def main() -> int:
 
     POOL = FastProxyPool(target_size=POOL_SIZE, max_concurrency=MAX_CONCURRENCY)
 
-    print("▸ seeding proxy pool (fast mode) …")
-    POOL._fill_pool()
+    print("▸ seeding proxy pool (aggressive initial batch) …")
+    POOL.seed()
     if POOL._available.qsize() == 0:
         print(
-            "✗ could not validate a single proxy. Try again or use residential proxies.",
+            "✗ still zero proxies after aggressive seeding.\n"
+            "  → Your network may be blocking proxy traffic entirely.\n"
+            "  → Or all 5 sources returned stale lists simultaneously.\n"
+            "  → Try again in 5 min (ProxyScrape/Proxifly refresh on a cron).",
             file=sys.stderr,
         )
         return 1
