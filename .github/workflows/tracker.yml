@@ -1,147 +1,134 @@
-name: Cineworld UK Tracker
+name: Merged — Cineworld + Vue Indian Movies
 
 on:
   schedule:
-    - cron: '0 */3 * * *'   # every 3 hours
-  workflow_dispatch:
-    inputs:
-      max_parallel_shards:
-        description: 'Max shards to run concurrently'
-        required: false
-        default: '4'
-
-concurrency:
-  group: cineworld-tracker
-  cancel-in-progress: false
+    - cron: "0 */6 * * *"          # every 6 hours
+  workflow_dispatch:               # manual run button
+  push:
+    branches: [main]
+    paths:
+      - "main.py"
+      - "requirements.txt"
+      - ".github/workflows/merged-tracker.yml"
 
 permissions:
-  contents: write
+  contents: write                  # needed to commit data/advance/
+
+concurrency:
+  group: merged-tracker
+  cancel-in-progress: true
 
 jobs:
-  # ─────────────────────────────────────────────────────────────────────
-  # Stage 1 — Discovery: extract all showtimes, write _discovery.json
-  # ─────────────────────────────────────────────────────────────────────
-  discover:
+  scrape:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    outputs:
-      dates: ${{ steps.extract.outputs.dates }}
-      has_dates: ${{ steps.extract.outputs.has_dates }}
+    timeout-minutes: 45
+
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
+      # ─── 1. Environment ───────────────────────────────────────────────
+      - name: Checkout
+        uses: actions/checkout@v4
         with:
-          python-version: '3.11'
+          fetch-depth: 0
 
-      - name: Run discovery
-        run: python3 -u main.py --all --discover-only
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: requirements.txt
 
-      - name: Extract date list
-        id: extract
+      - name: Install dependencies
         run: |
-          DATES=$(python3 -c "import json; d=json.load(open('data/_discovery.json')); print(json.dumps(sorted(d['shows_by_date'].keys())))")
-          echo "dates=$DATES" >> "$GITHUB_OUTPUT"
-          if [ "$DATES" = "[]" ]; then
-            echo "has_dates=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_dates=true" >> "$GITHUB_OUTPUT"
-          fi
-          echo "Discovered dates: $DATES"
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
 
-      - name: Upload discovery artifact
-        if: steps.extract.outputs.has_dates == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: discovery
-          path: |
-            data/_discovery.json
-            data/index.json
-            data/*.json
-          retention-days: 1
-
-  # ─────────────────────────────────────────────────────────────────────
-  # Stage 2 — Seat shards: one job per date, all in parallel
-  # ─────────────────────────────────────────────────────────────────────
-  seats:
-    needs: discover
-    if: needs.discover.outputs.has_dates == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      max-parallel: ${{ fromJson(github.event.inputs.max_parallel_shards || '4') }}
-      matrix:
-        date: ${{ fromJson(needs.discover.outputs.dates) }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Download discovery artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: discovery
-          path: data/
-
-      - name: Compute shard filename
-        id: fname
+      # ─── 2. FlareSolverr (from Vue workflow) ──────────────────────────
+      - name: Start FlareSolverr
         run: |
-          FNAME=$(echo '${{ matrix.date }}' | awk -F- '{print $3 $2 $1 ".json"}')
-          echo "fname=$FNAME" >> "$GITHUB_OUTPUT"
-          echo "Shard will write data/$FNAME"
+          docker run -d --name flaresolverr -p 8191:8191 \
+            --restart unless-stopped \
+            --cpus=2 --memory=2g \
+            -e MAX_TIMEOUT=120000 \
+            -e LOG_LEVEL=info \
+            ghcr.io/flaresolverr/flaresolverr:latest
+          echo "waiting for FlareSolverr to be ready …"
+          for i in $(seq 1 45); do
+            if curl -sf http://localhost:8191/health > /dev/null 2>&1; then
+              echo "✓ FlareSolverr is ready"
+              break
+            fi
+            sleep 2
+          done
+          # Fail fast if it never came up
+          curl -sf http://localhost:8191/health > /dev/null 2>&1 || {
+            echo "✗ FlareSolverr failed to start"; exit 1;
+          }
 
-      - name: Fetch seats for ${{ matrix.date }}
-        run: python3 -u main.py --shard-date ${{ matrix.date }}
+      # ─── 3. Run the merged scraper ────────────────────────────────────
+      - name: Run merged tracker
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: python main.py
 
-      - name: Upload shard artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: shard-${{ matrix.date }}
-          path: data/${{ steps.fname.outputs.fname }}
-          retention-days: 1
-
-  # ─────────────────────────────────────────────────────────────────────
-  # Stage 3 — Finalize: merge shards, rebuild index.json + CSV, commit
-  # ─────────────────────────────────────────────────────────────────────
-  finalize:
-    needs: [discover, seats]
-    if: always() && needs.discover.outputs.has_dates == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Download discovery artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: discovery
-          path: data/
-
-      - name: Download all shard artifacts
-        uses: actions/download-artifact@v4
-        with:
-          pattern: shard-*
-          path: data/
-          merge-multiple: true
-
-      - name: Finalize
-        run: python3 -u main.py --finalize
-
-      - name: Commit and push
+      # ─── 4. Diagnostics (always) ──────────────────────────────────────
+      - name: List output
+        if: always()
         run: |
-          git config user.name "github-actions[bot]"
+          echo "── data/advance ──"
+          ls -la data/advance/ 2>/dev/null || echo "(none)"
+          echo "── working dir ──"
+          ls -la
+
+      # ─── 5. Commit (from Cineworld workflow) ──────────────────────────
+      - name: Commit updated output
+        if: success()
+        run: |
+          git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/ :!data/_discovery.json :!*.tmp
+          git add data/advance/ 2>/dev/null || true
+          # Skip _discovery.json and *.tmp
+          git reset data/advance/_discovery.json 2>/dev/null || true
+          find data -name '*.tmp' -delete 2>/dev/null || true
           if git diff --cached --quiet; then
-            echo "No changes to commit."
-            exit 0
+            echo "No changes to commit"
+          else
+            git commit -m "chore: advance bookings update ($(date -u +%Y-%m-%dT%H:%M:%SZ))"
+            git push
           fi
-          git commit -m "Update Cineworld showtimes $(date -u +%Y-%m-%dT%H:%MZ)"
-          git push
+
+      # ─── 6. Cleanup ───────────────────────────────────────────────────
+      - name: Stop FlareSolverr
+        if: always()
+        run: docker stop flaresolverr 2>/dev/null || true
+
+      # ─── 7. Artifact ──────────────────────────────────────────────────
+      - name: Upload advance JSON
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: merged-advance-${{ github.run_number }}
+          path: |
+            data/advance/*.json
+          if-no-files-found: warn
+          retention-days: 30
+
+      # ─── 8. GitHub step summary ───────────────────────────────────────
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "## Merged Cineworld + Vue — Advance Bookings"
+            echo ""
+            if [ -f data/advance/index.json ]; then
+              echo "### Available dates"
+              echo '```json'
+              head -c 1500 data/advance/index.json
+              echo ""
+              echo '```'
+            else
+              echo "⚠️ no index.json produced"
+            fi
+            echo ""
+            echo "### Latest date files"
+            ls -la data/advance/*.json 2>/dev/null | tail -10 || echo "(none)"
+          } >> "$GITHUB_STEP_SUMMARY"
