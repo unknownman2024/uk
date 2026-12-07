@@ -1,9 +1,9 @@
-name: Vue UK — King Advance Bookings
+name: Vue UK — King Advance Bookings (FlareSolverr)
 
 on:
   schedule:
-    - cron: "0 */6 * * *"      # every 6 hours (UTC)
-  workflow_dispatch:            # manual "Run workflow" button
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
@@ -12,7 +12,7 @@ on:
       - ".github/workflows/vue-king.yml"
 
 permissions:
-  contents: write               # needed to push generated JSON back
+  contents: write
 
 concurrency:
   group: vue-scrape
@@ -21,7 +21,7 @@ concurrency:
 jobs:
   scrape:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
       - name: Checkout
@@ -41,6 +41,20 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Start FlareSolverr
+        run: |
+          docker run -d --name flaresolverr -p 8191:8191 \
+            --restart unless-stopped \
+            ghcr.io/flaresolverr/flaresolverr:latest
+          echo "waiting for FlareSolverr to be ready …"
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:8191/health > /dev/null 2>&1; then
+              echo "FlareSolverr is ready"
+              break
+            fi
+            sleep 2
+          done
+
       - name: Run Vue scraper
         env:
           PYTHONUNBUFFERED: "1"
@@ -50,10 +64,7 @@ jobs:
       - name: List output
         if: always()
         run: |
-          echo "── working dir ──"
-          ls -la
-          echo "── json files ──"
-          ls -la *.json 2>/dev/null || echo "(none)"
+          ls -la *.json 2>/dev/null || echo "(no json files)"
 
       - name: Commit updated output
         if: success()
@@ -68,6 +79,10 @@ jobs:
             git push
           fi
 
+      - name: Stop FlareSolverr
+        if: always()
+        run: docker stop flaresolverr 2>/dev/null || true
+
       - name: Upload JSON artifact
         if: always()
         uses: actions/upload-artifact@v4
@@ -76,19 +91,3 @@ jobs:
           path: vue_king_*.json
           if-no-files-found: warn
           retention-days: 30
-
-      - name: Job summary
-        if: always()
-        run: |
-          if [ -f vue_king_2026-12-24.json ]; then
-            {
-              echo "## Vue UK — King (\`2026-12-24\`)"
-              echo ""
-              echo '```json'
-              head -c 3000 vue_king_2026-12-24.json
-              echo ""
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "⚠️ no \`vue_king_2026-12-24.json\` produced" >> "$GITHUB_STEP_SUMMARY"
-          fi
