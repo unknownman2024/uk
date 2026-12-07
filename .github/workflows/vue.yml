@@ -82,7 +82,7 @@ jobs:
         run: |
           if [ -f vue_king_2026-12-24.json ]; then
             {
-              echo "## Vue UK — King (`2026-12-24`)"
+              echo "## Vue UK — King (\`2026-12-24\`)"
               echo ""
               echo '```json'
               head -c 3000 vue_king_2026-12-24.json
@@ -90,5 +90,5 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "⚠️ no `vue_king_2026-12-24.json` produced" >> "$GITHUB_STEP_SUMMARY"
+            echo "⚠️ no \`vue_king_2026-12-24.json\` produced" >> "$GITHUB_STEP_SUMMARY"
           fi
