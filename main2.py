@@ -2,13 +2,13 @@
 """
 Vue UK — King advance bookings scraper (2026-12-24)
 
-Changes vs. previous version:
-  • Pulls from ProxyScrape (5-min refresh), Proxifly (5-min), xyzs996 (30-min),
-    and a minute-fresh raw list — 4 independent high-quality sources.
-  • Validation timeout back to 8 s (5 s was causing false negatives on TLS).
-  • Initial seed batch is 3× larger so a stale source can't zero the pool.
-  • Adds a lightweight IP-reputation pre-check (ipinfo.io) before full auth,
-    so dead proxies fail in ~1 s instead of waiting for a TLS timeout.
+Speed + freshness changes:
+  • Pulls from ProxyScrape (5-min), Proxifly (5-min), ClearProxy (5-min),
+    komutan234 (1-2 min), and xyzs996 (30-min) — all GitHub-hosted.
+  • Initial seed batch is 20× pool size (was 3×) so a stale snapshot
+    can't zero the pool.
+  • Validation timeout 10 s (was 8 s) — enough for real TLS handshakes.
+  • Removed the ipinfo.io pre-check (was causing false negatives).
 
 Requires: pip install curl_cffi
 """
@@ -31,14 +31,13 @@ TARGET_DATE = "2026-12-24"
 BASE_API = "https://www.myvue.com/api/microservice"
 
 # ── speed / resilience tuning ──
-POOL_SIZE             = 6
-MAX_CONCURRENCY       = 3
-REQUEST_RETRIES       = 5
-PROXY_TIMEOUT          = 8       # 5 s caused too many false negatives
-IP_CHECK_TIMEOUT       = 3       # fast pre-check before full auth
-VALIDATE_WORKERS       = 100
-MAX_VALIDATE_ATTEMPTS  = 500     # cap total wasted effort
-INITIAL_SEED_MULTIPLIER = 3      # first batch = pool_size × 3
+POOL_SIZE              = 6
+MAX_CONCURRENCY        = 3
+REQUEST_RETRIES        = 5
+PROXY_TIMEOUT          = 10      # was 8 — gives slow proxies a fair chance
+VALIDATE_WORKERS       = 200     # was 100 — validate far more in parallel
+MAX_VALIDATE_ATTEMPTS  = 600     # was 500
+INITIAL_SEED_MULTIPLIER = 20     # was 3 — huge first batch
 
 IMPERSONATE_PROFILES = ["chrome131", "chrome124", "chrome120", "safari18_0", "edge101"]
 
@@ -54,20 +53,20 @@ COMMON_HEADERS = {
     "sec-ch-ua-platform": '"Windows"',
 }
 
-# ── HIGH-QUALITY UK PROXY SOURCES ──
-# All are pre-filtered to GB or can be filtered client-side.
-# Refresh cadence noted in comments.
+# ── FAST-REFRESH GITHUB SOURCES ──
 UK_PROXY_SOURCES = [
-    # ProxyScrape GB HTTP shard — refreshed every 5 min from v4 API
-    "https://cdn.jsdelivr.net/gh/proxyscrape/free-proxy-list@main/proxies/GB/http/data.txt",
-    # ProxyScrape GB SOCKS5 shard — refreshed every 5 min
-    "https://cdn.jsdelivr.net/gh/proxyscrape/free-proxy-list@main/proxies/GB/socks5/data.txt",
-    # Proxifly GB HTTPS shard — refreshed every 5 min
+    # ProxyScrape GB HTTP — refreshed every 5 min via jsDelivr CDN
+    "https://cdn.jsdelivr.net/gh/proxyscrape/free-proxy-list@main/proxies/countries/GB/http/data.txt",
+    # ProxyScrape GB SOCKS5 — refreshed every 5 min
+    "https://cdn.jsdelivr.net/gh/proxyscrape/free-proxy-list@main/proxies/countries/GB/socks5/data.txt",
+    # Proxifly GB — refreshed every 5 min
     "https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/countries/GB/data.txt",
-    # xyzs996 GB list — verified, rechecked every 30 min
-    "https://raw.githubusercontent.com/xyzs996/free-proxy-health-list/main/proxies/countries/gb/data.txt",
-    # Minute-fresh raw list (global; we'll filter UK by trying auth anyway)
+    # ClearProxy — all HTTP, checked every 5 min (filtered for GB client-side)
+    "https://raw.githubusercontent.com/ClearProxy/checked-proxy-list/main/http/raw/all.txt",
+    # komutan234 — refreshed every 1-2 min (huge pool, we filter)
     "https://raw.githubusercontent.com/komutan234/Proxy-List-Free/main/proxies/http.txt",
+    # xyzs996 — GB-only, verified every 30 min
+    "https://raw.githubusercontent.com/xyzs996/free-proxy-health-list/main/proxies/countries/gb/data.txt",
 ]
 
 
@@ -106,31 +105,12 @@ def fetch_uk_proxies() -> List[str]:
     return list(proxies)
 
 
-# ─── fast IP pre-check ────────────────────────────────────────────────────
-def _proxy_reachable(proxy_url: str) -> bool:
-    """1-second-ish check: does the proxy tunnel to ipinfo.io at all?"""
-    try:
-        resp = cffi_requests.get(
-            "https://ipinfo.io/json",
-            impersonate="chrome120",
-            proxies={"http": proxy_url, "https": proxy_url},
-            timeout=IP_CHECK_TIMEOUT,
-        )
-        return resp.status_code == 200 and "ip" in resp.text
-    except Exception:
-        return False
-
-
 # ─── full auth validation ─────────────────────────────────────────────────
 def _auth_on_proxy(proxy_url: str) -> Optional[cffi_requests.Session]:
     """
-    Two-stage:
-      1. Cheap IP reachability check (~1-3 s) — skips dead proxies fast.
-      2. Full /auth/token with each impersonation profile.
+    Try each impersonation profile.
+    Removed the ipinfo pre-check — it was causing false negatives.
     """
-    if not _proxy_reachable(proxy_url):
-        return None
-
     for profile in IMPERSONATE_PROFILES:
         try:
             session = cffi_requests.Session(impersonate=profile)
@@ -211,7 +191,6 @@ class FastProxyPool:
         )
 
     def seed(self) -> None:
-        """Initial aggressive seed."""
         self._fill_pool(initial=True)
 
     def acquire(self, timeout: float = 60.0) -> Optional[Tuple[str, cffi_requests.Session]]:
@@ -365,14 +344,13 @@ def main() -> int:
 
     POOL = FastProxyPool(target_size=POOL_SIZE, max_concurrency=MAX_CONCURRENCY)
 
-    print("▸ seeding proxy pool (aggressive initial batch) …")
+    print("▸ seeding proxy pool (fast-refresh sources) …")
     POOL.seed()
     if POOL._available.qsize() == 0:
         print(
             "✗ still zero proxies after aggressive seeding.\n"
-            "  → Your network may be blocking proxy traffic entirely.\n"
-            "  → Or all 5 sources returned stale lists simultaneously.\n"
-            "  → Try again in 5 min (ProxyScrape/Proxifly refresh on a cron).",
+            "  → All 6 sources returned unusable proxies simultaneously.\n"
+            "  → Try again in 2–3 min (komutan234 refreshes every 1–2 min).",
             file=sys.stderr,
         )
         return 1
