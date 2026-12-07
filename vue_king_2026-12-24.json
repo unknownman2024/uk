@@ -3,9 +3,9 @@
   "filmId": "HO00021059",
   "aggregate": {
     "shows": 8,
-    "tickets": 125,
+    "tickets": 123,
     "capacity": 1183,
-    "gross": 800.2499999999999,
+    "gross": 790.2699999999999,
     "theatres": 8,
     "FF": 0,
     "HF": 0
@@ -13,11 +13,6 @@
   "sessions_total": 8,
   "seats_fetched": 8,
   "seats_failed": 0,
-  "pool_stats": {
-    "validated": 6,
-    "failed_validation": 282,
-    "died_in_use": 3,
-    "available": 3
-  },
-  "generated_at": "2026-12-07T09:57:19Z"
+  "elapsed_seconds": 14.3,
+  "generated_at": "2026-12-07T10:19:12Z"
 }
