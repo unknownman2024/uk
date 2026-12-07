@@ -2,23 +2,26 @@
 """
 Merged Cineworld + Vue UK — All Indian movies on 2026-12-07
 
-Key changes vs. previous:
-  • Scans ALL 70 Flicks regions per movie (not just 8)
-  • Two-phase parallel scan: date-check → session-fetch, 25 workers
-  • Retry-on-429 in flicks_get so a single rate-limit doesn't kill a movie
-  • Parallel Cineworld seat enrichment (6 workers, respects OCAPI limits)
-  • Parallel Vue seat enrichment (8 workers)
-  • Same output format: data/advance/{ddmmyyyy}.json + index.json
+429 fix: UK proxy rotation (ported from Cineworld scraper).
+  • Direct request first (3 retries for transient errors).
+  • On 403/429/timeout → rotate through UK proxies from 4 GitHub sources.
+  • Each proxy gets 1 shot. Two failures → dropped from pool.
+  • No pause unless direct + all proxies fail.
+  • All Flicks calls go through this path (genre, pre-filter, sessions).
 """
 
 import json
 import os
+import random
 import re
+import socket
 import sys
 import time
+import urllib.error
 import urllib.parse
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -38,16 +41,15 @@ CINEWORLD_WEB_BASE = "https://web.cineworld.co.uk"
 CINEWORLD_API_BASE = "https://digital-api.cineworld.co.uk"
 FLARESOLVERR = "http://localhost:8191/v1"
 
-MAX_WORKERS = 8
+# With proxies, we can run more workers safely
+FLICKS_WORKERS = 10
+FLICKS_MOVIE_PAGE_WORKERS = 5
 FLICKS_MAX_PAGES = 3
-FLICKS_DELAY = 0.4
+FLICKS_DELAY = 0.3
+FLICKS_MAX_PROXY_ATTEMPTS = 8
+FLICKS_DIRECT_RETRIES = 3
 
-# Flicks scan tuning
-FLICKS_DATE_WORKERS = 25    # date-check phase (fast)
-FLICKS_SESSION_WORKERS = 15  # session-fetch phase (heavier responses)
-
-# Enrichment tuning
-CW_ENRICH_WORKERS = 6       # OCAPI has per-IP limits
+CW_ENRICH_WORKERS = 6
 VUE_ENRICH_WORKERS = 8
 
 DATE_ATTR_PAT = re.compile(r'data-date=["\'](\d{4}-\d{2}-\d{2})["\']')
@@ -57,7 +59,17 @@ CINEWORLD_SESSION_PAT = re.compile(r"/order/showtimes/(\d+-\d+)/")
 NON_MOVIE_SLUGS = {"coming-soon", "in-cinemas", "now-showing",
                    "streaming", "popular", "top-rated"}
 
-# ─── ALL 70 Flicks regions ────────────────────────────────────────────────
+USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+              "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+
+# GitHub-hosted UK proxy sources (same as working Cineworld script)
+UK_PROXY_SOURCES = [
+    "https://raw.githubusercontent.com/databay-labs/free-proxy-list/master/by-country/gb/http.txt",
+    "https://raw.githubusercontent.com/databay-labs/free-proxy-list/master/by-country/gb/socks4.txt",
+    "https://raw.githubusercontent.com/stormsia/proxy-list/main/data/proxies.json",
+    "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies.json",
+]
+
 REGIONS_TO_TRY = [
     "london-central", "london-south-east", "london-west", "london-north",
     "london-south-west", "london-east", "london-north-west",
@@ -99,12 +111,243 @@ CINEWORLD_HEADERS = {
 
 # ─── global state ──────────────────────────────────────────────────────────
 FLICKS_COOKIES: Dict[str, str] = {}
-FLICKS_UA: str = ""
+FLICKS_UA: str = USER_AGENT
 VUE_SESSION = None
 CW_GUEST_TOKEN = ""
 
 
-# ─── helpers ───────────────────────────────────────────────────────────────
+# ─── Proxy pool (ported from Cineworld) ─────────────────────────────────
+@dataclass
+class ProxyEntry:
+    host: str
+    port: int
+    protocol: str
+    attempts: int = 0
+    failures: int = 0
+    successes: int = 0
+
+    def url(self) -> str:
+        return f"http://{self.host}:{self.port}"
+
+    def alive(self) -> bool:
+        return self.successes > 0 or self.failures < 2
+
+
+class UKProxyPool:
+    def __init__(self):
+        self._proxies: List[ProxyEntry] = []
+        self._loaded = False
+        self._cursor = 0
+        self._lock = __import__("threading").Lock()
+
+    def _parse_ip_port(self, line: str) -> Optional[Tuple[str, int]]:
+        line = line.strip()
+        if not line or line.startswith("#"):
+            return None
+        line = re.sub(r"^[a-z0-9]+://", "", line, flags=re.I)
+        parts = re.split(r"[:,]", line)
+        if len(parts) < 2:
+            return None
+        host, port_s = parts[0].strip(), parts[1].strip()
+        if not re.match(r"^\d{1,3}(\.\d{1,3}){3}$", host):
+            return None
+        try:
+            port = int(port_s)
+            if 1 <= port <= 65535:
+                return host, port
+        except ValueError:
+            pass
+        return None
+
+    def _fetch_text(self, url: str) -> str:
+        req = requests.Request("GET", url, headers={"User-Agent": USER_AGENT})
+        with requests.Session().send(req.prepare(), timeout=15, stream=False) as resp:
+            return resp.text
+
+    def _load(self) -> None:
+        if self._loaded:
+            return
+        self._loaded = True
+        seen: Set[Tuple[str, int]] = set()
+        entries: List[ProxyEntry] = []
+
+        def add(host, port, proto):
+            key = (host, port)
+            if key in seen:
+                return
+            seen.add(key)
+            entries.append(ProxyEntry(host=host, port=port, protocol=proto))
+
+        for url in UK_PROXY_SOURCES:
+            try:
+                text = self._fetch_text(url)
+            except Exception as exc:
+                print(f"  ⚠ proxy source {url.split('/')[-1]}: {exc}")
+                continue
+            if url.endswith(".json"):
+                try:
+                    data = json.loads(text)
+                except Exception:
+                    continue
+                items = data if isinstance(data, list) else data.get("proxies", [])
+                for item in items:
+                    geo = item.get("geolocation", {}) or {}
+                    country = (geo.get("country", {}) or {}).get("iso_code", "")
+                    if country.upper() != "GB":
+                        continue
+                    host = item.get("ip") or item.get("host") or ""
+                    port = item.get("port")
+                    proto = (item.get("protocol") or "http").lower()
+                    if host and port:
+                        add(str(host), int(port), proto)
+                print(f"  ✓ {url.split('/')[-1]}: GB entries loaded ({len(entries)} total)")
+            else:
+                proto = "socks" if "socks" in url else "http"
+                before = len(entries)
+                for line in text.splitlines():
+                    parsed = self._parse_ip_port(line)
+                    if parsed:
+                        add(parsed[0], parsed[1], proto)
+                print(f"  ✓ {url.split('/')[-1]}: +{len(entries) - before} ({len(entries)} total)")
+
+        random.shuffle(entries)
+        self._proxies = entries
+        print(f"  ✓ UK proxy pool ready: {len(entries)} candidate(s)")
+
+    def next(self) -> Optional[ProxyEntry]:
+        self._load()
+        with self._lock:
+            tries = len(self._proxies) + 1
+            while tries > 0 and self._proxies:
+                tries -= 1
+                self._cursor %= len(self._proxies)
+                entry = self._proxies[self._cursor]
+                self._cursor += 1
+                if entry.alive():
+                    return entry
+                self._proxies = [p for p in self._proxies if p.alive()]
+        return None
+
+    def mark_success(self, e: ProxyEntry) -> None:
+        with self._lock:
+            e.successes += 1; e.attempts += 1
+
+    def mark_failure(self, e: ProxyEntry) -> None:
+        with self._lock:
+            e.failures += 1; e.attempts += 1
+
+    def summary(self) -> str:
+        self._load()
+        total = len(self._proxies)
+        alive = sum(1 for p in self._proxies if p.alive())
+        return f"{alive}/{total} alive"
+
+
+_PROXY_POOL = UKProxyPool()
+
+
+# ─── Flicks HTTP with proxy rotation ────────────────────────────────────
+def _do_get(url: str, headers: Dict[str, str],
+            proxy: Optional[ProxyEntry]) -> requests.Response:
+    kw: Dict[str, Any] = {"headers": headers, "timeout": 20}
+    if proxy is not None:
+        kw["proxies"] = {"http": proxy.url(), "https": proxy.url()}
+    return requests.get(url, **kw)
+
+
+def flicks_get(url: str, is_ajax: bool = False,
+               geo_region: Optional[str] = None,
+               referer: Optional[str] = None) -> Optional[str]:
+    """
+    Direct first (3 retries for transient errors) → proxy rotation.
+    On 403/429/timeout: mark proxy dead, try next. No pauses.
+    Returns None if all attempts fail.
+    """
+    headers = {
+        "User-Agent": FLICKS_UA,
+        "Accept": "*/*",
+        "Referer": referer or f"{FLICKS_BASE}/",
+    }
+    if is_ajax:
+        headers["is-ajax-call"] = "yes"
+        headers["X-Requested-With"] = "XMLHttpRequest"
+
+    cookies = dict(FLICKS_COOKIES)
+    if geo_region:
+        geo_json = json.dumps(
+            {"gps": None, "region": geo_region, "choice": "region"},
+            separators=(",", ":"),
+        )
+        cookies["geo"] = urllib.parse.quote(geo_json)
+    headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in cookies.items())
+
+    path = urllib.parse.urlparse(url).path or url
+    last_exc: Optional[BaseException] = None
+
+    # ── Phase A: direct with retries ──
+    for attempt in range(FLICKS_DIRECT_RETRIES):
+        try:
+            r = _do_get(url, headers, None)
+            if r.status_code in (403, 429):
+                last_exc = Exception(f"direct HTTP {r.status_code}")
+                break  # skip to proxies
+            if r.status_code >= 500:
+                if attempt < FLICKS_DIRECT_RETRIES - 1:
+                    time.sleep(1.2 * (2 ** attempt))
+                    continue
+                last_exc = Exception(f"direct HTTP {r.status_code}")
+                break
+            r.raise_for_status()
+            return r.text
+        except (requests.Timeout, requests.ConnectionError) as exc:
+            last_exc = exc
+            if attempt < FLICKS_DIRECT_RETRIES - 1:
+                time.sleep(1.2 * (2 ** attempt))
+                continue
+            break
+        except requests.HTTPError as exc:
+            last_exc = exc
+            break
+        except Exception as exc:
+            last_exc = exc
+            break
+
+    # ── Phase B: proxy rotation ──
+    tried: Set[Tuple[str, int]] = set()
+    for _ in range(FLICKS_MAX_PROXY_ATTEMPTS):
+        proxy = _PROXY_POOL.next()
+        if proxy is None:
+            break
+        key = (proxy.host, proxy.port)
+        if key in tried:
+            break
+        tried.add(key)
+        try:
+            r = _do_get(url, headers, proxy)
+            if r.status_code == 429 or r.status_code == 403:
+                _PROXY_POOL.mark_failure(proxy)
+                last_exc = Exception(f"proxy {proxy.url()} HTTP {r.status_code}")
+                continue
+            if r.status_code >= 500:
+                _PROXY_POOL.mark_failure(proxy)
+                last_exc = Exception(f"proxy {proxy.url()} HTTP {r.status_code}")
+                continue
+            r.raise_for_status()
+            _PROXY_POOL.mark_success(proxy)
+            return r.text
+        except Exception as exc:
+            _PROXY_POOL.mark_failure(proxy)
+            last_exc = exc
+            continue
+
+    # Failed everywhere
+    if last_exc:
+        # Don't raise — return None so caller can decide (skip region etc.)
+        pass
+    return None
+
+
+# ─── helpers ────────────────────────────────────────────────────────────
 def safe_price(raw: Any) -> float:
     if raw is None or isinstance(raw, bool):
         return 0.0
@@ -126,7 +369,7 @@ def date_to_filename(date: str) -> str:
     return f"{dd}{mm}{yyyy}.json"
 
 
-# ─── FlareSolverr ─────────────────────────────────────────────────────────
+# ─── FlareSolverr ───────────────────────────────────────────────────────
 def fs_solve(url: str, max_timeout_ms: int = 120000) -> Dict[str, Any]:
     payload = {"cmd": "request.get", "url": url,
                "maxTimeout": max_timeout_ms, "returnOnlyCookies": False}
@@ -145,10 +388,7 @@ def bootstrap_flicks() -> None:
     print("▸ bootstrapping Flicks via FlareSolverr …")
     sol = fs_solve(FLICKS_GENRE)
     FLICKS_COOKIES = {c["name"]: c["value"] for c in sol.get("cookies", [])}
-    FLICKS_UA = sol.get("userAgent") or (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-    )
+    FLICKS_UA = sol.get("userAgent") or USER_AGENT
     print(f"  ✓ {len(FLICKS_COOKIES)} cookies")
 
 
@@ -167,52 +407,7 @@ def bootstrap_vue() -> None:
     print(f"  ✓ {len(sol.get('cookies', []))} cookies")
 
 
-# ─── Flicks HTTP (with 429 backoff) ───────────────────────────────────────
-def flicks_get(url: str, is_ajax: bool = False,
-               geo_region: Optional[str] = None,
-               referer: Optional[str] = None,
-               retries: int = 3) -> str:
-    headers = {
-        "User-Agent": FLICKS_UA,
-        "Accept": "*/*",
-        "Referer": referer or f"{FLICKS_BASE}/",
-    }
-    if is_ajax:
-        headers["is-ajax-call"] = "yes"
-        headers["X-Requested-With"] = "XMLHttpRequest"
-
-    cookies = dict(FLICKS_COOKIES)
-    if geo_region:
-        geo_json = json.dumps(
-            {"gps": None, "region": geo_region, "choice": "region"},
-            separators=(",", ":"),
-        )
-        cookies["geo"] = urllib.parse.quote(geo_json)
-    headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in cookies.items())
-
-    last_exc: Optional[Exception] = None
-    for attempt in range(retries):
-        try:
-            r = requests.get(url, headers=headers, timeout=20)
-            if r.status_code == 429:
-                wait = min(20, 2 ** attempt)
-                print(f"  ⚠ Flicks 429 — waiting {wait}s")
-                time.sleep(wait)
-                continue
-            r.raise_for_status()
-            return r.text
-        except requests.RequestException as exc:
-            last_exc = exc
-            if attempt < retries - 1:
-                time.sleep(1.0 * (attempt + 1))
-                continue
-            raise
-    if last_exc:
-        raise last_exc
-    raise RuntimeError(f"Flicks exhausted retries: {url}")
-
-
-# ─── Flicks sessions parser (unchanged) ──────────────────────────────────
+# ─── Flicks sessions parser ────────────────────────────────────────────
 class SessionsHTMLParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -294,7 +489,7 @@ class SessionsHTMLParser(HTMLParser):
             self._buf.append(data)
 
 
-# ─── Flicks discovery ────────────────────────────────────────────────────
+# ─── Flicks discovery (genre pages) ────────────────────────────────────
 def discover_indian_movies() -> List[Dict[str, str]]:
     queue = [FLICKS_GENRE]
     visited: Set[str] = set()
@@ -305,10 +500,8 @@ def discover_indian_movies() -> List[Dict[str, str]]:
             continue
         visited.add(url)
         print(f"▸ Flicks genre {len(visited)}/{FLICKS_MAX_PAGES}")
-        try:
-            html = flicks_get(url)
-        except Exception as exc:
-            print(f"  ✗ {exc}")
+        html = flicks_get(url)
+        if not html:
             continue
         soup = BeautifulSoup(html, "html.parser")
         for a in soup.select("a[href]"):
@@ -330,26 +523,51 @@ def discover_indian_movies() -> List[Dict[str, str]]:
     return list(movies.values())
 
 
-# ─── Full-region scan ────────────────────────────────────────────────────
-def check_region_dates(movie_slug: str, region: str) -> List[str]:
-    try:
-        html = flicks_get(
-            f"{FLICKS_BASE}/movie/times/{movie_slug}/{region}/",
-            is_ajax=True, referer=f"{FLICKS_BASE}/movie/{movie_slug}/",
-        )
-        return list(dict.fromkeys(DATE_ATTR_PAT.findall(html)))
-    except Exception:
-        return []
+# ─── Movie pre-filter ──────────────────────────────────────────────────
+def movie_page_has_target_date(movie: Dict[str, str]) -> Dict[str, Any]:
+    html = flicks_get(
+        f"{FLICKS_BASE}/movie/{movie['slug']}/",
+        referer=f"{FLICKS_BASE}/",
+    )
+    if not html:
+        return {**movie, "has_target": False, "dates": []}
+    dates = list(dict.fromkeys(DATE_ATTR_PAT.findall(html)))
+    return {**movie, "has_target": TARGET_DATE in dates, "dates": dates}
 
 
+def prefilter_movies(movies: List[Dict[str, str]]) -> List[Dict[str, str]]:
+    print(f"\n▸ Pre-filter: checking {len(movies)} movie page(s) …")
+    results: List[Dict[str, Any]] = []
+    with ThreadPoolExecutor(max_workers=FLICKS_MOVIE_PAGE_WORKERS) as pool:
+        futures = {pool.submit(movie_page_has_target_date, m): m for m in movies}
+        done = 0
+        for fut in as_completed(futures):
+            done += 1
+            try:
+                results.append(fut.result())
+            except Exception:
+                results.append({**futures[fut], "has_target": False, "dates": []})
+            if done % 10 == 0:
+                print(f"  … {done}/{len(movies)} movie pages")
+
+    with_target = [r for r in results if r["has_target"]]
+    print(f"  ✓ {len(with_target)}/{len(movies)} movie(s) schedule {TARGET_DATE}")
+    for r in with_target:
+        print(f"    ✓ {r['title'][:50]:<50s}  ({len(r['dates'])} dates)")
+    skipped = len(results) - len(with_target)
+    if skipped:
+        print(f"  · Skipping {skipped} movie(s) with no {TARGET_DATE} sessions")
+    return [{"slug": r["slug"], "title": r["title"]} for r in with_target]
+
+
+# ─── Session scan (all regions per movie) ─────────────────────────────
 def fetch_region_sessions(movie_slug: str, region: str) -> List[Dict[str, Any]]:
-    try:
-        html = flicks_get(
-            f"{FLICKS_BASE}/movie/sessions/{movie_slug}/{TARGET_DATE}/region/",
-            is_ajax=True, geo_region=region,
-            referer=f"{FLICKS_BASE}/movie/{movie_slug}/",
-        )
-    except Exception:
+    html = flicks_get(
+        f"{FLICKS_BASE}/movie/sessions/{movie_slug}/{TARGET_DATE}/region/",
+        is_ajax=True, geo_region=region,
+        referer=f"{FLICKS_BASE}/movie/{movie_slug}/",
+    )
+    if not html:
         return []
     parser = SessionsHTMLParser()
     parser.feed(html)
@@ -357,42 +575,10 @@ def fetch_region_sessions(movie_slug: str, region: str) -> List[Dict[str, Any]]:
 
 
 def scan_all_movies(movies: List[Dict[str, str]]) -> List[Dict[str, Any]]:
-    """Parallel scan across (movie, region) — all 70 regions for every movie."""
-    print(f"\n▸ Phase 1: date-checks across {len(movies)} movies × {len(REGIONS_TO_TRY)} regions "
-          f"({len(movies) * len(REGIONS_TO_TRY)} requests, {FLICKS_DATE_WORKERS} workers) …")
-    date_tasks = [(m, r) for m in movies for r in REGIONS_TO_TRY]
-    date_results: Dict[Tuple[str, str], List[str]] = {}
-    done = 0
-    with ThreadPoolExecutor(max_workers=FLICKS_DATE_WORKERS) as pool:
-        futures = {
-            pool.submit(check_region_dates, m["slug"], r): (m["slug"], r)
-            for m, r in date_tasks
-        }
-        for fut in as_completed(futures):
-            key = futures[fut]
-            try:
-                date_results[key] = fut.result()
-            except Exception:
-                date_results[key] = []
-            done += 1
-            if done % 100 == 0:
-                print(f"  … {done}/{len(date_tasks)} date checks")
-
-    # Build session tasks — one per (movie, region) where target date exists
-    session_tasks: List[Tuple[Dict[str, str], str]] = []
-    for movie in movies:
-        count = 0
-        for region in REGIONS_TO_TRY:
-            if TARGET_DATE in date_results.get((movie["slug"], region), []):
-                session_tasks.append((movie, region))
-                count += 1
-        print(f"  ✓ {movie['title'][:36]:<36s} → {count} region(s) with {TARGET_DATE}")
-
-    if not session_tasks:
-        return []
-
-    print(f"\n▸ Phase 2: fetching sessions from {len(session_tasks)} (movie, region) pair(s) "
-          f"({FLICKS_SESSION_WORKERS} workers) …")
+    total_tasks = len(movies) * len(REGIONS_TO_TRY)
+    print(f"\n▸ Session scan: {len(movies)} movies × {len(REGIONS_TO_TRY)} regions = "
+          f"{total_tasks} requests")
+    print(f"  Proxy pool: {_PROXY_POOL.summary()}")
 
     movie_data: Dict[str, Dict[str, Any]] = {
         m["slug"]: {
@@ -403,11 +589,15 @@ def scan_all_movies(movies: List[Dict[str, str]]) -> List[Dict[str, Any]]:
         for m in movies
     }
 
+    tasks = [(m, r) for m in movies for r in REGIONS_TO_TRY]
     done = 0
-    with ThreadPoolExecutor(max_workers=FLICKS_SESSION_WORKERS) as pool:
+    empty = 0
+    failed = 0
+
+    with ThreadPoolExecutor(max_workers=FLICKS_WORKERS) as pool:
         futures = {
             pool.submit(fetch_region_sessions, m["slug"], r): (m, r)
-            for m, r in session_tasks
+            for m, r in tasks
         }
         for fut in as_completed(futures):
             movie, region = futures[fut]
@@ -415,39 +605,42 @@ def scan_all_movies(movies: List[Dict[str, str]]) -> List[Dict[str, Any]]:
             try:
                 cinemas = fut.result()
             except Exception:
-                continue
-            if cinemas:
+                cinemas = []
+                failed += 1
+            if not cinemas:
+                empty += 1
+            else:
                 movie_data[movie["slug"]]["regions_found"].add(region)
-            for cinema in cinemas:
-                for sess in cinema.get("sessions", []):
-                    url = sess.get("booking_url", "")
-                    cw = CINEWORLD_SESSION_PAT.search(url)
-                    if cw:
-                        movie_data[movie["slug"]]["cineworld_sessions"][cw.group(1)] = {
-                            "cinema": cinema.get("name", ""),
-                            "time_24h": sess.get("time_24h") or "",
-                            "time_display": sess.get("time_display") or "",
-                            "formats": sess.get("formats", []),
-                            "region": region,
-                        }
-                        continue
-                    vue = VUE_SESSION_PAT.search(url)
-                    if vue:
-                        cid, fid, sid = vue.groups()
-                        movie_data[movie["slug"]]["vue_sessions"][sid] = {
-                            "cinema_id": cid,
-                            "cinema": cinema.get("name", ""),
-                            "film_id": fid,
-                            "time_24h": sess.get("time_24h") or "",
-                            "time_display": sess.get("time_display") or "",
-                            "formats": sess.get("formats", []),
-                            "region": region,
-                        }
-            if done % 50 == 0:
-                print(f"  … {done}/{len(session_tasks)} session fetches")
+                for cinema in cinemas:
+                    for sess in cinema.get("sessions", []):
+                        url = sess.get("booking_url", "")
+                        cw = CINEWORLD_SESSION_PAT.search(url)
+                        if cw:
+                            movie_data[movie["slug"]]["cineworld_sessions"][cw.group(1)] = {
+                                "cinema": cinema.get("name", ""),
+                                "time_24h": sess.get("time_24h") or "",
+                                "time_display": sess.get("time_display") or "",
+                                "formats": sess.get("formats", []),
+                                "region": region,
+                            }
+                            continue
+                        vue = VUE_SESSION_PAT.search(url)
+                        if vue:
+                            cid, fid, sid = vue.groups()
+                            movie_data[movie["slug"]]["vue_sessions"][sid] = {
+                                "cinema_id": cid,
+                                "cinema": cinema.get("name", ""),
+                                "film_id": fid,
+                                "time_24h": sess.get("time_24h") or "",
+                                "time_display": sess.get("time_display") or "",
+                                "formats": sess.get("formats", []),
+                                "region": region,
+                            }
+            if done % 100 == 0:
+                print(f"  … {done}/{total_tasks} "
+                      f"(empty={empty}, failed={failed}, proxy={_PROXY_POOL.summary()})")
 
-    # Print per-movie totals
-    print("\n▸ Scan results:")
+    print(f"\n▸ Scan results:")
     result = []
     for movie in movies:
         data = movie_data[movie["slug"]]
@@ -460,6 +653,7 @@ def scan_all_movies(movies: List[Dict[str, str]]) -> List[Dict[str, Any]]:
                   f"({regions} region(s))")
         else:
             print(f"  · {movie['title'][:36]:<36s}  (no sessions on {TARGET_DATE})")
+    print(f"  Proxy pool final: {_PROXY_POOL.summary()}")
     return result
 
 
@@ -469,7 +663,7 @@ def fetch_cineworld_guest_token() -> str:
     page = f"{CINEWORLD_WEB_BASE}/order/showtimes/103-123223/seats"
     r = requests.get(page, headers={
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "User-Agent": FLICKS_UA or "Mozilla/5.0 Chrome/131.0",
+        "User-Agent": USER_AGENT,
         "Accept-Language": "en-GB,en;q=0.9",
     }, timeout=20)
     r.raise_for_status()
@@ -494,8 +688,7 @@ def cineworld_ocapi_get(path: str, token: str) -> Dict[str, Any]:
     return r.json()
 
 
-def fetch_cineworld_metadata(token: str) -> Tuple[Dict[str, Any], Dict[str, str], Dict[str, Any]]:
-    """Bulk fetch showtimes for TARGET_DATE across all sites."""
+def fetch_cineworld_metadata(token: str):
     print("  ▸ Cineworld sites + showtimes metadata …")
     sites_resp = cineworld_ocapi_get("/ocapi/v1/sites", token)
     sites_map = {s["id"]: s for s in sites_resp.get("sites", [])}
@@ -522,14 +715,7 @@ def fetch_cineworld_metadata(token: str) -> Tuple[Dict[str, Any], Dict[str, str]
     return showtimes_map, attrs_map, sites_map
 
 
-def enrich_cineworld_parallel(
-    movies_data: List[Dict[str, Any]],
-    showtimes_map: Dict[str, Any],
-    attrs_map: Dict[str, str],
-    sites_map: Dict[str, Any],
-) -> None:
-    """Fetch seat stats for every Cineworld session across all movies."""
-    # Collect all (movie_info, session_id) pairs
+def enrich_cineworld_parallel(movies_data, showtimes_map, attrs_map, sites_map) -> None:
     tasks: List[Tuple[Dict[str, Any], str]] = []
     for info in movies_data:
         for sid in info["cineworld_sessions"]:
@@ -540,7 +726,7 @@ def enrich_cineworld_parallel(
     done = 0
     failed = 0
 
-    def do_one(info: Dict[str, Any], sid: str) -> None:
+    def do_one(info, sid):
         data = cineworld_ocapi_get(
             f"/ocapi/v1/showtimes/{sid}/seat-availability", CW_GUEST_TOKEN
         )
@@ -596,7 +782,6 @@ def parse_seat_totals(seats: Dict[str, Any]) -> Tuple[int, int]:
 
 
 def enrich_vue_parallel(movies_data: List[Dict[str, Any]]) -> None:
-    # Phase A: fetch prices per (cinema, film) pair once
     print(f"  ▸ Fetching Vue prices per (cinema, film) pair …")
     price_map_global: Dict[str, Optional[str]] = {}
     pairs: Set[Tuple[str, str]] = set()
@@ -604,7 +789,7 @@ def enrich_vue_parallel(movies_data: List[Dict[str, Any]]) -> None:
         for v in info["vue_sessions"].values():
             pairs.add((v["cinema_id"], v["film_id"]))
 
-    def fetch_prices(pair: Tuple[str, str]) -> None:
+    def fetch_prices(pair):
         cid, fid = pair
         try:
             data = vue_api_get(
@@ -622,7 +807,6 @@ def enrich_vue_parallel(movies_data: List[Dict[str, Any]]) -> None:
     with ThreadPoolExecutor(max_workers=VUE_ENRICH_WORKERS) as pool:
         list(pool.map(fetch_prices, pairs))
 
-    # Phase B: fetch seat maps for every Vue session
     tasks: List[Tuple[Dict[str, Any], str]] = []
     for info in movies_data:
         for sid in info["vue_sessions"]:
@@ -632,7 +816,7 @@ def enrich_vue_parallel(movies_data: List[Dict[str, Any]]) -> None:
     done = 0
     failed = 0
 
-    def do_one(info: Dict[str, Any], sid: str) -> None:
+    def do_one(info, sid):
         v = info["vue_sessions"][sid]
         data = vue_api_get(f"/booking/Session/{v['cinema_id']}/{sid}/seats")
         seats = data.get("result", {})
@@ -656,7 +840,6 @@ def enrich_vue_parallel(movies_data: List[Dict[str, Any]]) -> None:
 
 # ─── Summary ────────────────────────────────────────────────────────────
 def compute_summary(movie_info: Dict[str, Any]) -> Dict[str, Any]:
-    # Vue side
     vue_shows = vue_tickets = vue_capacity = 0
     vue_gross = 0.0
     vue_showtimes = []
@@ -681,7 +864,6 @@ def compute_summary(movie_info: Dict[str, Any]) -> Dict[str, Any]:
         })
     vue_atp = (vue_gross / vue_tickets) if vue_tickets else 0.0
 
-    # Cineworld side (ATP = Vue ATP × 1.20)
     cw_atp = (vue_atp * 1.20) if vue_atp > 0 else 8.0
     cw_shows = cw_tickets = cw_capacity = 0
     cw_gross = 0.0
@@ -735,6 +917,8 @@ def main() -> int:
     global CW_GUEST_TOKEN
 
     print(f"▸ Merged Cineworld+Vue — Indian movies — {TARGET_DATE}")
+    print(f"  Flicks: direct + {FLICKS_MAX_PROXY_ATTEMPTS} proxy rotation, "
+          f"{FLICKS_WORKERS} workers")
     t_start = time.time()
 
     bootstrap_flicks()
@@ -743,23 +927,27 @@ def main() -> int:
         print("✗ no Indian movies discovered")
         return 1
 
+    movies = prefilter_movies(movies)
+    if not movies:
+        print(f"✗ no movies have sessions on {TARGET_DATE}")
+        return 1
+
     movies_data = scan_all_movies(movies)
     if not movies_data:
         print("No movies with sessions — done")
         return 0
 
-    # ── Cineworld enrichment ──
+    # Cineworld enrichment
     print(f"\n▸ Cineworld enrichment …")
     CW_GUEST_TOKEN = fetch_cineworld_guest_token()
     cw_showtimes_map, cw_attrs_map, cw_sites_map = fetch_cineworld_metadata(CW_GUEST_TOKEN)
     enrich_cineworld_parallel(movies_data, cw_showtimes_map, cw_attrs_map, cw_sites_map)
 
-    # ── Vue enrichment ──
+    # Vue enrichment
     bootstrap_vue()
     print(f"\n▸ Vue enrichment …")
     enrich_vue_parallel(movies_data)
 
-    # ── Summaries ──
     summaries = [compute_summary(info) for info in movies_data]
 
     print("\n" + "═" * 112)
@@ -776,7 +964,6 @@ def main() -> int:
               f"£{vue['atp']:>6.2f} | {cb['tickets']:>7d} £{cb['gross']:>10,.0f}")
     print("═" * 112)
 
-    # ── Write output ──
     out_dir = Path(OUTPUT_DIR)
     out_dir.mkdir(parents=True, exist_ok=True)
     fname = date_to_filename(TARGET_DATE)
@@ -792,7 +979,6 @@ def main() -> int:
         json.dump(payload, f, indent=2, ensure_ascii=False)
     print(f"\n  → {out_path} written")
 
-    # Update index.json
     index_path = out_dir / "index.json"
     dates: Dict[str, Dict[str, str]] = {}
     if index_path.exists():
@@ -811,6 +997,7 @@ def main() -> int:
     print(f"  → {index_path} updated")
 
     print(f"\n  Total time: {time.time() - t_start:.1f}s")
+    print(f"  Proxy pool: {_PROXY_POOL.summary()}")
     return 0
 
 
