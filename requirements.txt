@@ -1,4 +1,4 @@
 requests>=2.32.0
 curl_cffi>=0.7.0
 cloudscraper>=1.2.71
-flaresolverr-session>=1.2.0
+flaresolverr-session>=0.3.9
