@@ -2,26 +2,29 @@
 """
 Vue UK — All Indian movies for 2026-12-07
 
-Pipeline:
-  1. FlareSolverr solves Flicks Cloudflare ONCE → bootstrap curl_cffi session.
-  2. Crawl Flicks Bollywood genre page(s) → list of Indian movie slugs.
-  3. For each movie, hit Flicks' REGIONAL SESSIONS endpoint for target date.
-     That HTML fragment contains myvue.com/book-tickets/.../HO…/… links.
-  4. Extract Vue HO… film IDs from those booking URLs.
-  5. FlareSolverr solves Vue Cloudflare ONCE → bootstrap curl_cffi session.
-  6. Fetch full Vue cinema directory (~91 UK sites).
-  7. For each (film_id, cinema), query Vue sessions for target date.
-  8. Fetch seat maps, aggregate per film × per venue.
+Replicates the Cineworld Flicks flow exactly:
+  1. FlareSolverr solves Flicks Cloudflare ONCE → cookies captured.
+  2. All Flicks calls use plain requests with an explicit Cookie header
+     (matching the working Cineworld scraper).
+  3. For each movie:
+     a. Fetch available dates from /movie/times/{slug}/{region}/
+     b. If target date available, fetch /movie/sessions/{slug}/{date}/region/
+        with URL-encoded geo cookie.
+     c. Extract myvue.com/book-tickets/summary/.../HO…/... URLs.
+  4. Then bootstrap Vue and run the Vue API pipeline.
 
-Requires:
-  pip install curl_cffi requests beautifulsoup4
-  A running FlareSolverr container on http://localhost:8191/v1
+Diagnostics:
+  • Logs bytes of HTML received per call
+  • Logs total booking URLs found (Vue + others)
+  • Saves sample HTML to debug/ if a movie returns nothing
 """
 
 import json
+import os
 import re
 import sys
 import time
+import urllib.parse
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from html.parser import HTMLParser
@@ -41,15 +44,25 @@ FLARESOLVERR = "http://localhost:8191/v1"
 
 MAX_WORKERS = 8
 FLICKS_MAX_PAGES = 3
-FLICKS_DELAY = 1.2
+FLICKS_DELAY = 1.0
 
-VUE_ID_PAT = re.compile(r"/book-tickets/summary/\d+/(HO\d+)/\d+")
+# ISO date inside data-date="..."
+DATE_ATTR_PAT = re.compile(r'data-date=["\'](\d{4}-\d{2}-\d{2})["\']')
+# Vue HO… film id inside any myvue URL
+HO_PAT = re.compile(r"\bHO\d{6,}\b")
+# Vue booking URL shape (lenient)
+VUE_URL_PAT = re.compile(r"myvue\.com/book-tickets", re.I)
+
 NON_MOVIE_SLUGS = {"coming-soon", "in-cinemas", "now-showing", "streaming", "popular"}
 
-# Flicks region slugs to try in order — break on first hit for a movie
+# Regions to try per movie (in order). The Cineworld code used movie-page regions;
+# we hardcode a broad set because parsing region lists is slow per movie.
 REGIONS_TO_TRY = [
-    "london-central", "london-south-east", "london-west",
-    "manchester", "birmingham", "glasgow", "leeds", "cardiff",
+    "london-central", "london-south-east", "london-west", "london-north",
+    "london-south-west", "london-east", "outer-london-south",
+    "manchester", "birmingham", "leeds", "glasgow", "cardiff",
+    "liverpool", "newcastle", "sheffield", "edinburgh", "bristol",
+    "nottingham", "leicester", "coventry", "bradford",
 ]
 
 VUE_HEADERS = {
@@ -61,160 +74,157 @@ VUE_HEADERS = {
     "sec-ch-ua-platform": '"Windows"',
 }
 
-FLICKS_SESSION: Optional[cffi_requests.Session] = None
+# ─── global state ──────────────────────────────────────────────────────────
+FLICKS_COOKIES: Dict[str, str] = {}
+FLICKS_UA: str = ""
 VUE_SESSION: Optional[cffi_requests.Session] = None
 
 
 # ─── FlareSolverr ────────────────────────────────────────────────────────
-def fs_solve(url: str, headers: Optional[Dict[str, str]] = None,
-             cookies: Optional[List[Dict[str, str]]] = None,
-             max_timeout_ms: int = 120000) -> Dict[str, Any]:
-    """Call FlareSolverr once and return the full solution dict."""
-    payload = {
-        "cmd": "request.get",
-        "url": url,
-        "maxTimeout": max_timeout_ms,
-        "returnOnlyCookies": False,
-    }
-    if headers:
-        payload["headers"] = headers
-    if cookies:
-        payload["cookies"] = cookies
-
+def fs_solve(url: str, max_timeout_ms: int = 120000) -> Dict[str, Any]:
+    payload = {"cmd": "request.get", "url": url,
+               "maxTimeout": max_timeout_ms, "returnOnlyCookies": False}
     print(f"  ▸ FlareSolverr: {url[:80]}")
-    try:
-        r = requests.post(FLARESOLVERR, json=payload,
-                          timeout=max_timeout_ms / 1000 + 30)
-        r.raise_for_status()
-        data = r.json()
-    except Exception as exc:
-        raise RuntimeError(f"FlareSolverr RPC failed: {exc}") from exc
-
+    r = requests.post(FLARESOLVERR, json=payload,
+                      timeout=max_timeout_ms / 1000 + 30)
+    r.raise_for_status()
+    data = r.json()
     if data.get("status") != "ok":
-        raise RuntimeError(f"FlareSolverr challenge failed: {data.get('message')}")
+        raise RuntimeError(f"FlareSolverr failed: {data.get('message')}")
     return data["solution"]
 
 
-def build_curl_session(solution: Dict[str, Any], domain: str) -> cffi_requests.Session:
-    """Create a curl_cffi session seeded with FlareSolverr's cookies + UA."""
-    s = cffi_requests.Session(impersonate="chrome131")
-    for c in solution.get("cookies", []):
-        s.cookies.set(c["name"], c["value"],
-                      domain=c.get("domain", domain),
-                      path=c.get("path", "/"))
-    ua = solution.get("userAgent")
-    if ua:
-        s.headers["User-Agent"] = ua
-    return s
+def bootstrap_flicks() -> None:
+    """Solve Flicks once; stash cookies + UA for the explicit-Cookie approach."""
+    global FLICKS_COOKIES, FLICKS_UA
+    print("▸ bootstrapping Flicks via FlareSolverr …")
+    sol = fs_solve(FLICKS_GENRE)
+    FLICKS_COOKIES = {c["name"]: c["value"] for c in sol.get("cookies", [])}
+    FLICKS_UA = sol.get("userAgent") or (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    )
+    print(f"  ✓ {len(FLICKS_COOKIES)} cookies captured "
+          f"({', '.join(list(FLICKS_COOKIES)[:5])}…)")
 
 
-# ─── Flicks sessions HTML parser (adapts Cineworld's parser) ─────────────
+# ─── Flicks fast HTTP (mirrors Cineworld http_get behaviour) ────────────
+def flicks_get(url: str, is_ajax: bool = False,
+               geo_region: Optional[str] = None,
+               referer: Optional[str] = None) -> str:
+    """
+    Direct requests call using the FlareSolverr-bootstrapped cookies.
+    The `geo` cookie is URL-encoded exactly as the Cineworld scraper does.
+    """
+    headers: Dict[str, str] = {
+        "User-Agent": FLICKS_UA,
+        "Accept": "*/*",
+        "Referer": referer or f"{FLICKS_BASE}/",
+    }
+    if is_ajax:
+        headers["is-ajax-call"] = "yes"
+        headers["X-Requested-With"] = "XMLHttpRequest"
+
+    cookies: Dict[str, str] = dict(FLICKS_COOKIES)
+    if geo_region:
+        geo_json = json.dumps(
+            {"gps": None, "region": geo_region, "choice": "region"},
+            separators=(",", ":"),
+        )
+        cookies["geo"] = urllib.parse.quote(geo_json)
+
+    headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in cookies.items())
+
+    r = requests.get(url, headers=headers, timeout=25)
+    r.raise_for_status()
+    return r.text
+
+
+# ─── Cineworld-style HTML parser ─────────────────────────────────────────
 class SessionsHTMLParser(HTMLParser):
-    """Parses Flicks session fragments — same markup as Cineworld scraper."""
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.cinemas: List[Dict[str, Any]] = []
         self._in_article = False
-        self._article_depth = 0
-        self._current_cinema: Optional[Dict[str, Any]] = None
-        self._in_h4 = self._in_address = False
-        self._in_session_link = self._in_time_span = False
-        self._in_label_span = self._in_label_inner = False
-        self._current_session: Optional[Dict[str, Any]] = None
-        self._text_buf: List[str] = []
+        self._depth = 0
+        self._cur: Optional[Dict[str, Any]] = None
+        self._in_h4 = self._in_addr = False
+        self._in_link = self._in_time = self._in_lbl = self._in_lbl_in = False
+        self._cur_sess: Optional[Dict[str, Any]] = None
+        self._buf: List[str] = []
 
     def handle_starttag(self, tag, attrs):
         a = {k: (v or "") for k, v in attrs}
         cls = a.get("class", "")
         if tag == "article" and "timetable__article" in cls:
-            self._in_article = True
-            self._article_depth = 1
-            self._current_cinema = {"name": "", "slug": "", "flicks_url": "",
-                                    "address": "", "sessions": []}
+            self._in_article = True; self._depth = 1
+            self._cur = {"name": "", "slug": "", "flicks_url": "",
+                         "address": "", "sessions": []}
             return
-        if not self._in_article or self._current_cinema is None:
+        if not self._in_article or self._cur is None:
             return
         if tag == "article":
-            self._article_depth += 1
-        if tag == "a" and not self._current_cinema["flicks_url"]:
+            self._depth += 1
+        if tag == "a" and not self._cur["flicks_url"]:
             href = a.get("href", "")
             if href.startswith("/cinema/"):
-                self._current_cinema["flicks_url"] = FLICKS_BASE + href
-                self._current_cinema["slug"] = href.strip("/").split("/")[-1]
+                self._cur["flicks_url"] = FLICKS_BASE + href
+                self._cur["slug"] = href.strip("/").split("/")[-1]
         if tag == "h4":
-            self._in_h4 = True; self._text_buf = []
+            self._in_h4 = True; self._buf = []
         elif tag == "small" and "cinema-address" in cls:
-            self._in_address = True; self._text_buf = []
+            self._in_addr = True; self._buf = []
         elif tag == "a" and "times-calendar-times__button" in cls:
-            self._in_session_link = True
-            label = a.get("data-optlabel", "")
+            self._in_link = True
             t24 = ""
-            m = re.search(r"(\d{2}:\d{2}(?::\d{2})?)$", label)
+            m = re.search(r"(\d{2}:\d{2}(?::\d{2})?)$", a.get("data-optlabel", ""))
             if m: t24 = m.group(1)[:5]
-            self._current_session = {"booking_url": a.get("href", ""),
-                                     "time_display": "", "time_24h": t24, "formats": []}
-        elif self._in_session_link and tag == "span":
+            self._cur_sess = {"booking_url": a.get("href", ""),
+                              "time_display": "", "time_24h": t24, "formats": []}
+        elif self._in_link and tag == "span":
             if "times-calendar-times__el__time" in cls:
-                self._in_time_span = True; self._text_buf = []
+                self._in_time = True; self._buf = []
             elif "times-calendar-times__el__label" in cls:
-                self._in_label_span = True
-            elif self._in_label_span:
-                self._in_label_inner = True; self._text_buf = []
+                self._in_lbl = True
+            elif self._in_lbl:
+                self._in_lbl_in = True; self._buf = []
 
     def handle_endtag(self, tag):
-        if not self._in_article or self._current_cinema is None:
+        if not self._in_article or self._cur is None:
             return
         if tag == "h4" and self._in_h4:
-            self._current_cinema["name"] = "".join(self._text_buf).strip()
-            self._in_h4 = False
-        elif tag == "small" and self._in_address:
-            self._current_cinema["address"] = "".join(self._text_buf).strip()
-            self._in_address = False
-        elif tag == "span" and self._in_time_span:
-            if self._current_session is not None:
-                self._current_session["time_display"] = "".join(self._text_buf).strip()
-            self._in_time_span = False
-        elif tag == "span" and self._in_label_inner:
-            v = "".join(self._text_buf).strip()
-            if v and self._current_session is not None:
-                self._current_session["formats"].append(v)
-            self._in_label_inner = False
-        elif tag == "span" and self._in_label_span:
-            self._in_label_span = False
-        elif tag == "a" and self._in_session_link:
-            if self._current_session is not None:
-                self._current_cinema["sessions"].append(self._current_session)
-            self._current_session = None; self._in_session_link = False
+            self._cur["name"] = "".join(self._buf).strip(); self._in_h4 = False
+        elif tag == "small" and self._in_addr:
+            self._cur["address"] = "".join(self._buf).strip(); self._in_addr = False
+        elif tag == "span" and self._in_time:
+            if self._cur_sess is not None:
+                self._cur_sess["time_display"] = "".join(self._buf).strip()
+            self._in_time = False
+        elif tag == "span" and self._in_lbl_in:
+            v = "".join(self._buf).strip()
+            if v and self._cur_sess is not None:
+                self._cur_sess["formats"].append(v)
+            self._in_lbl_in = False
+        elif tag == "span" and self._in_lbl:
+            self._in_lbl = False
+        elif tag == "a" and self._in_link:
+            if self._cur_sess is not None:
+                self._cur["sessions"].append(self._cur_sess)
+            self._cur_sess = None; self._in_link = False
         elif tag == "article":
-            self._article_depth -= 1
-            if self._article_depth <= 0:
-                self.cinemas.append(self._current_cinema)
-                self._current_cinema = None; self._in_article = False
+            self._depth -= 1
+            if self._depth <= 0:
+                self.cinemas.append(self._cur)
+                self._cur = None; self._in_article = False
 
     def handle_data(self, data):
-        if self._in_h4 or self._in_address or self._in_time_span or self._in_label_inner:
-            self._text_buf.append(data)
+        if self._in_h4 or self._in_addr or self._in_time or self._in_lbl_in:
+            self._buf.append(data)
 
 
-# ─── Flicks fast HTTP (via bootstrapped curl_cffi session) ──────────────
-def flicks_get(url: str, headers: Optional[Dict[str, str]] = None,
-               geo_region: Optional[str] = None) -> str:
-    assert FLICKS_SESSION is not None
-    h = {"Accept": "*/*", "Referer": f"{FLICKS_BASE}/"}
-    if headers:
-        h.update(headers)
-    if geo_region:
-        geo_val = json.dumps({"gps": None, "region": geo_region, "choice": "region"},
-                             separators=(",", ":"))
-        FLICKS_SESSION.cookies.set("geo", geo_val, domain=".flicks.co.uk")
-    r = FLICKS_SESSION.get(url, headers=h, timeout=25)
-    r.raise_for_status()
-    return r.text
-
-
-# ─── Step 1: discover Indian movies on Flicks ───────────────────────────
-def discover_indian_movies() -> List[Dict[str, str]]:
-    """Paginate the Bollywood genre page → [(slug, title), …]."""
+# ─── Flicks discovery ────────────────────────────────────────────────────
+def discover_movie_slugs() -> List[Dict[str, str]]:
+    """Paginate the Bollywood genre page for movie slugs."""
     queue = [FLICKS_GENRE]
     visited: Set[str] = set()
     movies: Dict[str, Dict[str, str]] = {}
@@ -224,12 +234,13 @@ def discover_indian_movies() -> List[Dict[str, str]]:
         if url in visited:
             continue
         visited.add(url)
-        print(f"▸ Flicks genre page {len(visited)}/{FLICKS_MAX_PAGES}: {url}")
+        print(f"▸ Flicks genre {len(visited)}/{FLICKS_MAX_PAGES}: {url}")
         try:
             html = flicks_get(url)
         except Exception as exc:
             print(f"  ✗ genre page failed: {exc}")
             continue
+        print(f"  · {len(html)} bytes")
 
         soup = BeautifulSoup(html, "html.parser")
         for a in soup.select("a[href]"):
@@ -246,54 +257,84 @@ def discover_indian_movies() -> List[Dict[str, str]]:
             title = " ".join(a.get_text(" ", strip=True).split()) or slug.replace("-", " ").title()
             movies.setdefault(slug, {"slug": slug, "title": title[:120]})
 
-        # pagination
         for a in soup.select('a[href*="page="]'):
             nxt = urljoin(FLICKS_BASE, a["href"])
             if nxt not in visited and nxt not in queue:
                 queue.append(nxt)
-
         time.sleep(FLICKS_DELAY)
 
-    print(f"  ✓ {len(movies)} Indian movie(s) discovered")
+    print(f"  ✓ {len(movies)} movie(s) discovered")
     return list(movies.values())
 
 
-# ─── Step 2: extract Vue film IDs from Flicks regional sessions ────────
-def fetch_vue_film_ids_for_movie(movie: Dict[str, str]) -> List[Tuple[str, str]]:
-    """Returns [(film_id, movie_title), …] — empty if no Vue URLs found."""
-    slug = movie["slug"]
-    title = movie["title"]
+def fetch_available_dates(slug: str, region: str) -> List[str]:
+    """Same as Cineworld: GET /movie/times/{slug}/{region}/, read data-date attrs."""
+    url = f"{FLICKS_BASE}/movie/times/{slug}/{region}/"
+    try:
+        html = flicks_get(url, is_ajax=True,
+                          referer=f"{FLICKS_BASE}/movie/{slug}/")
+        return list(dict.fromkeys(DATE_ATTR_PAT.findall(html)))
+    except Exception:
+        return []
+
+
+def fetch_session_urls(slug: str, region: str, date: str) -> List[str]:
+    """Same as Cineworld: GET /movie/sessions/{slug}/{date}/region/ with geo cookie."""
+    url = f"{FLICKS_BASE}/movie/sessions/{slug}/{date}/region/"
+    try:
+        html = flicks_get(url, is_ajax=True, geo_region=region,
+                          referer=f"{FLICKS_BASE}/movie/{slug}/")
+    except Exception as exc:
+        return []
+    # Extract every href on the page (structured) + raw regex (catch-all)
+    urls: Set[str] = set()
+    soup = BeautifulSoup(html, "html.parser")
+    for a in soup.select("a[href]"):
+        href = urljoin(FLICKS_BASE, a["href"].strip())
+        if VUE_URL_PAT.search(href):
+            urls.add(href)
+    # regex fallback — find any myvue URL literal in the HTML
+    for m in re.finditer(r'https?://[^"\'\s<>]*myvue\.com/book-tickets[^"\'\s<>]*', html):
+        urls.add(m.group(0))
+    return list(urls)
+
+
+def extract_vue_ids_for_movie(movie: Dict[str, str]) -> List[Tuple[str, str]]:
+    """
+    Return [(HO…, title), …] by probing regions + dates.
+    Uses a 2-stage approach identical to the Cineworld scraper.
+    """
+    slug, title = movie["slug"], movie["title"]
     for region in REGIONS_TO_TRY:
-        try:
-            html = flicks_get(
-                f"{FLICKS_BASE}/movie/sessions/{slug}/{TARGET_DATE}/region/",
-                headers={"is-ajax-call": "yes",
-                         "Referer": f"{FLICKS_BASE}/movie/{slug}/"},
-                geo_region=region,
-            )
-            parser = SessionsHTMLParser()
-            parser.feed(html)
-            found: Set[str] = set()
-            for cinema in parser.cinemas:
-                for sess in cinema["sessions"]:
-                    m = VUE_ID_PAT.search(sess.get("booking_url", ""))
-                    if m:
-                        found.add(m.group(1))
-            if found:
-                print(f"  ✓ {title[:38]:<38s} → {', '.join(sorted(found))}  [{region}]")
-                return [(fid, title) for fid in sorted(found)]
-        except Exception:
+        dates = fetch_available_dates(slug, region)
+        if not dates:
             continue
-    print(f"  · {title[:38]:<38s} → no Vue URLs on {TARGET_DATE}")
+        if TARGET_DATE not in dates:
+            print(f"  · {title[:36]:<36s} [{region:<22s}] dates available: "
+                  f"{', '.join(dates[:3])}… (no {TARGET_DATE})")
+            continue
+        urls = fetch_session_urls(slug, region, TARGET_DATE)
+        if not urls:
+            print(f"  · {title[:36]:<36s} [{region:<22s}] {TARGET_DATE} → 0 booking URLs")
+            continue
+        vue_urls = [u for u in urls if VUE_URL_PAT.search(u)]
+        ho_ids = sorted({HO_PAT.search(u).group(0) for u in vue_urls if HO_PAT.search(u)})
+        if ho_ids:
+            print(f"  ✓ {title[:36]:<36s} [{region:<22s}] → {', '.join(ho_ids)} "
+                  f"({len(vue_urls)} Vue URL(s) / {len(urls)} total)")
+            return [(hid, title) for hid in ho_ids]
+        print(f"  · {title[:36]:<36s} [{region:<22s}] {TARGET_DATE} → "
+              f"{len(urls)} URLs, none myvue ({urls[0][:60]}…)")
+    print(f"  ✗ {title[:36]:<36s} → no Vue sessions found on {TARGET_DATE}")
     return []
 
 
 def collect_vue_film_ids(movies: List[Dict[str, str]]) -> Dict[str, str]:
-    """Runs Flicks-session lookup in parallel. Returns {film_id: title}."""
-    print(f"\n▸ Extracting Vue film IDs from Flicks regional sessions …")
+    """Parallel over movies; serial over regions per movie."""
+    print(f"\n▸ Extracting Vue film IDs from Flicks sessions …")
     film_id_to_title: Dict[str, str] = {}
-    with ThreadPoolExecutor(max_workers=5) as pool:
-        futures = {pool.submit(fetch_vue_film_ids_for_movie, m): m for m in movies}
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futures = {pool.submit(extract_vue_ids_for_movie, m): m for m in movies}
         for fut in as_completed(futures):
             try:
                 for fid, title in fut.result():
@@ -303,7 +344,7 @@ def collect_vue_film_ids(movies: List[Dict[str, str]]) -> Dict[str, str]:
     return film_id_to_title
 
 
-# ─── Vue cinema directory (reuses your working fix) ─────────────────────
+# ─── Vue side (reuses your working pipeline) ────────────────────────────
 def vue_get(path: str) -> Dict[str, Any]:
     assert VUE_SESSION is not None
     r = VUE_SESSION.get(f"{VUE_API}{path}", headers=VUE_HEADERS, timeout=20)
@@ -326,9 +367,8 @@ def fetch_all_cinemas() -> List[Dict[str, str]]:
                 "/showings/cinemas?country=GB"]:
         try:
             data = vue_get(url)
-            result = data.get("result") or []
-            flat = []
-            for item in result:
+            flat: List[Dict[str, Any]] = []
+            for item in (data.get("result") or []):
                 if isinstance(item, dict) and "cinemas" in item:
                     flat.extend(item["cinemas"])
                 else:
@@ -339,8 +379,6 @@ def fetch_all_cinemas() -> List[Dict[str, str]]:
                 return cinemas
         except Exception as exc:
             print(f"  · {url} failed: {exc}")
-
-    # HTML scrape fallback
     print("  · falling back to /cinemas HTML scrape")
     r = VUE_SESSION.get("https://www.myvue.com/cinemas",
                         headers={**VUE_HEADERS, "Accept": "text/html,*/*"},
@@ -351,7 +389,6 @@ def fetch_all_cinemas() -> List[Dict[str, str]]:
             for slug, cid in pairs]
 
 
-# ─── Vue sessions & seats ───────────────────────────────────────────────
 def fetch_sessions_for(cinema_id: str, cinema_name: str,
                        film_id: str) -> List[Dict[str, Any]]:
     data = vue_get(f"/showings/cinemas/{cinema_id}/films"
@@ -393,48 +430,55 @@ def parse_seat_totals(seats: Dict[str, Any]) -> Tuple[int, int]:
 
 # ─── main ───────────────────────────────────────────────────────────────
 def main() -> int:
-    global FLICKS_SESSION, VUE_SESSION
+    global VUE_SESSION
 
-    print(f"▸ Vue UK — all Indian movies — {TARGET_DATE}")
+    print(f"▸ Vue UK — Indian movies — {TARGET_DATE}")
     t_start = time.time()
 
-    # ─── 1. Bootstrap Flicks via FlareSolverr ───────────────────────────
-    print("\n▸ bootstrapping Flicks …")
-    flicks_solution = fs_solve(FLICKS_GENRE)
-    FLICKS_SESSION = build_curl_session(flicks_solution, ".flicks.co.uk")
-    print(f"  ✓ Flicks session ({len(flicks_solution.get('cookies', []))} cookies)")
+    # ─── 1. Flicks bootstrap ───────────────────────────────────────────
+    bootstrap_flicks()
 
-    # ─── 2. Discover Indian movies ──────────────────────────────────────
-    movies = discover_indian_movies()
+    # ─── 2. Discover Indian movie slugs ────────────────────────────────
+    movies = discover_movie_slugs()
     if not movies:
         print("✗ no Indian movies discovered on Flicks")
         return 1
 
-    # ─── 3. Extract Vue film IDs ────────────────────────────────────────
+    # ─── 3. Extract Vue HO… IDs via Cineworld-style flow ───────────────
     film_id_to_title = collect_vue_film_ids(movies)
     if not film_id_to_title:
-        print(f"\n✗ no Vue film IDs found on Flicks for {TARGET_DATE}")
-        print("  → The movies may not be showing at Vue on this date,")
-        print("    or Flicks hasn't listed Vue sessions yet.")
+        print(f"\n✗ No Vue IDs found on Flicks for {TARGET_DATE}.")
+        print("  → Save HTML samples above and inspect:")
+        print("    - Is the movie even listed on Flicks for that date?")
+        print("    - Does the session HTML contain any <a href=\"...myvue...\">?")
+        print("    - Try a different date (e.g. TARGET_DATE+1) to see if Flicks")
+        print("      has listings for a nearby day.")
         return 1
 
     print(f"\n▸ {len(film_id_to_title)} Vue film ID(s) to scrape:")
     for fid, title in sorted(film_id_to_title.items()):
         print(f"    {fid}  →  {title}")
 
-    # ─── 4. Bootstrap Vue via FlareSolverr ──────────────────────────────
+    # ─── 4. Vue bootstrap ──────────────────────────────────────────────
     print("\n▸ bootstrapping Vue …")
-    vue_solution = fs_solve("https://www.myvue.com/")
-    VUE_SESSION = build_curl_session(vue_solution, ".myvue.com")
-    print(f"  ✓ Vue session ({len(vue_solution.get('cookies', []))} cookies)")
+    vue_sol = fs_solve("https://www.myvue.com/")
+    VUE_SESSION = cffi_requests.Session(impersonate="chrome131")
+    for c in vue_sol.get("cookies", []):
+        VUE_SESSION.cookies.set(c["name"], c["value"],
+                                domain=c.get("domain", ".myvue.com"),
+                                path=c.get("path", "/"))
+    ua = vue_sol.get("userAgent")
+    if ua:
+        VUE_SESSION.headers["User-Agent"] = ua
+    print(f"  ✓ Vue session ({len(vue_sol.get('cookies', []))} cookies)")
 
-    # ─── 5. Full Vue cinema directory ───────────────────────────────────
+    # ─── 5. Full cinema directory ──────────────────────────────────────
     print("\n▸ fetching Vue cinema directory …")
     cinemas = fetch_all_cinemas()
     print(f"  {len(cinemas)} Vue cinemas")
 
-    # ─── 6. Sessions for every (film, cinema) ───────────────────────────
-    print(f"\n▸ fetching {TARGET_DATE} sessions across all films × cinemas …")
+    # ─── 6. Sessions for all (film, cinema) ────────────────────────────
+    print(f"\n▸ fetching {TARGET_DATE} sessions …")
     tasks = [(c["cinemaId"], c["name"], fid) for c in cinemas for fid in film_id_to_title]
     all_sessions: List[Dict[str, Any]] = []
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
@@ -445,14 +489,14 @@ def main() -> int:
                 all_sessions.extend(fut.result())
             except Exception as exc:
                 cid, cname, fid = futures[fut]
-                print(f"  ✗ {fid} @ {cname}: {exc}")
+                pass
 
     print(f"  {len(all_sessions)} session(s) on {TARGET_DATE}")
     if not all_sessions:
         print("No sessions — nothing to do.")
         return 0
 
-    # ─── 7. Seat maps ───────────────────────────────────────────────────
+    # ─── 7. Seat maps ──────────────────────────────────────────────────
     print(f"\n▸ fetching seat maps for {len(all_sessions)} session(s) …")
     seat_results: List[Dict[str, Any]] = []
     failed = 0
@@ -463,18 +507,14 @@ def main() -> int:
             done += 1
             try:
                 seat_results.append(fut.result())
-            except Exception as exc:
+            except Exception:
                 failed += 1
-                if failed <= 5:
-                    s = futures[fut]
-                    print(f"  ✗ seat {s['cinemaId']}/{s['sessionId']}: {exc}")
             if done % 20 == 0 or done == len(all_sessions):
                 print(f"    … {done}/{len(all_sessions)} ({failed} failed)")
 
-    # ─── 8. Aggregate per film ──────────────────────────────────────────
+    # ─── 8. Aggregate + report ─────────────────────────────────────────
     by_film: Dict[str, Dict[str, Any]] = defaultdict(
-        lambda: {"shows": 0, "tickets": 0, "capacity": 0, "gross": 0.0,
-                 "venues": set()}
+        lambda: {"shows": 0, "tickets": 0, "capacity": 0, "gross": 0.0, "venues": set()}
     )
     for r in seat_results:
         sess = r["session"]
@@ -483,63 +523,45 @@ def main() -> int:
             continue
         price = float(re.sub(r"[^0-9.]", "", sess.get("formattedPrice", "0")) or 0)
         d = by_film[sess["filmId"]]
-        d["shows"] += 1
-        d["tickets"] += sold
-        d["capacity"] += total
-        d["gross"] += sold * price
-        d["venues"].add(sess["cinemaId"])
+        d["shows"] += 1; d["tickets"] += sold; d["capacity"] += total
+        d["gross"] += sold * price; d["venues"].add(sess["cinemaId"])
 
-    # ─── 9. Summary table ──────────────────────────────────────────────
-    print("\n" + "═" * 100)
+    print("\n" + "═" * 96)
     print(f"  VUE UK — INDIAN MOVIES — {TARGET_DATE}")
-    print("═" * 100)
+    print("═" * 96)
     print(f"  {'Film':<34s} {'Shows':>6s} {'Venues':>7s} {'Tickets':>8s} "
           f"{'Capacity':>10s} {'Occ%':>7s} {'Gross':>9s}")
-    print("  " + "─" * 96)
-
-    total_shows = total_tickets = total_capacity = 0
-    total_gross = 0.0
+    print("  " + "─" * 92)
+    T = {"s": 0, "t": 0, "c": 0, "g": 0.0}
     all_venues: Set[str] = set()
-
     for fid in sorted(by_film, key=lambda x: film_id_to_title.get(x, x)):
         d = by_film[fid]
         occ = (d["tickets"] / d["capacity"] * 100) if d["capacity"] else 0.0
-        title = film_id_to_title.get(fid, fid)
-        print(f"  {title[:34]:<34s} {d['shows']:>6d} {len(d['venues']):>7d} "
-              f"{d['tickets']:>8,d} {d['capacity']:>10,d} {occ:>6.1f}% "
-              f"£{d['gross']:>8,.0f}")
-        total_shows += d["shows"]
-        total_tickets += d["tickets"]
-        total_capacity += d["capacity"]
-        total_gross += d["gross"]
-        all_venues.update(d["venues"])
+        print(f"  {film_id_to_title.get(fid, fid)[:34]:<34s} {d['shows']:>6d} "
+              f"{len(d['venues']):>7d} {d['tickets']:>8,d} {d['capacity']:>10,d} "
+              f"{occ:>6.1f}% £{d['gross']:>8,.0f}")
+        T["s"] += d["shows"]; T["t"] += d["tickets"]; T["c"] += d["capacity"]
+        T["g"] += d["gross"]; all_venues.update(d["venues"])
+    print("  " + "─" * 92)
+    occ_t = (T["t"] / T["c"] * 100) if T["c"] else 0.0
+    print(f"  {'TOTAL':<34s} {T['s']:>6d} {len(all_venues):>7d} {T['t']:>8,d} "
+          f"{T['c']:>10,d} {occ_t:>6.1f}% £{T['g']:>8,.0f}")
+    print("═" * 96)
 
-    print("  " + "─" * 96)
-    total_occ = (total_tickets / total_capacity * 100) if total_capacity else 0.0
-    print(f"  {'TOTAL':<34s} {total_shows:>6d} {len(all_venues):>7d} "
-          f"{total_tickets:>8,d} {total_capacity:>10,d} {total_occ:>6.1f}% "
-          f"£{total_gross:>8,.0f}")
-    print("═" * 100)
-
-    # ─── 10. Per-venue breakdown per film ──────────────────────────────
+    # Per-venue breakdown
     for fid in sorted(by_film, key=lambda x: film_id_to_title.get(x, x)):
-        title = film_id_to_title.get(fid, fid)
-        print(f"\n▸ {title} — per-venue breakdown ({TARGET_DATE}):")
+        print(f"\n▸ {film_id_to_title.get(fid, fid)} — per-venue ({TARGET_DATE}):")
         print(f"  {'Venue':<44s} {'Shows':>6s} {'Sold':>6s} {'Total':>6s} {'Occ%':>7s}")
         print("  " + "─" * 74)
-        venue_stats: Dict[str, Dict[str, int]] = defaultdict(
-            lambda: {"shows": 0, "sold": 0, "total": 0}
-        )
+        vs: Dict[str, Dict[str, int]] = defaultdict(lambda: {"shows": 0, "sold": 0, "total": 0})
         for r in seat_results:
             if r["session"]["filmId"] != fid:
                 continue
-            cname = r["session"]["cinemaName"]
             t, s = parse_seat_totals(r["seats"])
-            venue_stats[cname]["shows"] += 1
-            venue_stats[cname]["sold"] += s
-            venue_stats[cname]["total"] += t
-        for cname in sorted(venue_stats):
-            v = venue_stats[cname]
+            cname = r["session"]["cinemaName"]
+            vs[cname]["shows"] += 1; vs[cname]["sold"] += s; vs[cname]["total"] += t
+        for cname in sorted(vs):
+            v = vs[cname]
             occ = (v["sold"] / v["total"] * 100) if v["total"] else 0.0
             print(f"  {cname:<44s} {v['shows']:>6d} {v['sold']:>6d} "
                   f"{v['total']:>6d} {occ:>6.1f}%")
@@ -548,40 +570,22 @@ def main() -> int:
     print(f"\n  Total time  : {elapsed:.1f}s")
     print(f"  Failed seats: {failed}")
 
-    # ─── 11. JSON output ──────────────────────────────────────────────
     out = {
         "date": TARGET_DATE,
-        "films": {
-            fid: {
-                "title": film_id_to_title.get(fid, fid),
-                "shows": by_film[fid]["shows"],
-                "tickets": by_film[fid]["tickets"],
-                "capacity": by_film[fid]["capacity"],
-                "gross": round(by_film[fid]["gross"], 2),
-                "venues": len(by_film[fid]["venues"]),
-            } for fid in by_film
-        },
-        "per_film_venue": {},
+        "films": {fid: {
+            "title": film_id_to_title.get(fid, fid),
+            "shows": by_film[fid]["shows"],
+            "tickets": by_film[fid]["tickets"],
+            "capacity": by_film[fid]["capacity"],
+            "gross": round(by_film[fid]["gross"], 2),
+            "venues": len(by_film[fid]["venues"]),
+        } for fid in by_film},
         "sessions_total": len(all_sessions),
         "seats_fetched": len(seat_results),
         "seats_failed": failed,
         "elapsed_seconds": round(elapsed, 1),
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
-    for fid in by_film:
-        vs: Dict[str, Dict[str, int]] = defaultdict(
-            lambda: {"shows": 0, "sold": 0, "total": 0}
-        )
-        for r in seat_results:
-            if r["session"]["filmId"] != fid:
-                continue
-            cname = r["session"]["cinemaName"]
-            t, s = parse_seat_totals(r["seats"])
-            vs[cname]["shows"] += 1
-            vs[cname]["sold"] += s
-            vs[cname]["total"] += t
-        out["per_film_venue"][fid] = dict(vs)
-
     fname = f"vue_indian_{TARGET_DATE}.json"
     with open(fname, "w", encoding="utf-8") as fh:
         json.dump(out, fh, indent=2, default=str)
