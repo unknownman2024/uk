@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """
-Vue UK — King advance bookings scraper (all dates)
+Vue UK — King advance bookings scraper (2026-12-24)
 
 Cloudflare bypass via FlareSolverr RPC:
   • Calls FlareSolverr's /v1 API directly with cmd="request.get".
   • Solves the challenge on myvue.com, harvests cookies, then uses
     curl_cffi for fast API calls.
 
-This version:
-  • Fetches ALL dates Vue has scheduled (no date filter).
-  • Drops minEmbargoLevel=1 so embargoed (scheduled-but-not-yet-on-sale)
-    sessions also appear — useful for cross-verifying the real count.
-  • Logs per-cinema × per-date session counts for verification.
-  • Prints per-venue breakdown for the main target date at the end.
+Key fix vs. previous version:
+  • /showings/cinemas is called WITHOUT ?filmId=… so it returns the full
+    Vue UK directory (~91 cinemas), not just the 8 sites with on‑sale
+    King tickets.
+  • minEmbargoLevel is omitted from the per‑cinema films call so
+    scheduled‑but‑not‑yet‑bookable sessions are included.
 """
 
 import json
@@ -28,7 +28,7 @@ from curl_cffi import requests as cffi_requests
 
 # ─── config ────────────────────────────────────────────────────────────────
 FILM_ID = "HO00021059"
-TARGET_DATE = "2026-12-24"       # only used for the final per-venue breakdown
+TARGET_DATE = "2026-12-24"           # only used for the final per‑venue breakdown
 BASE_API = "https://www.myvue.com/api/microservice"
 FLARESOLVERR_URL = "http://localhost:8191/v1"
 MAX_WORKERS = 8
@@ -107,18 +107,26 @@ def api_get(path: str, **kwargs) -> Dict[str, Any]:
 
 
 # ─── data fetching ────────────────────────────────────────────────────────
-def fetch_cinemas() -> List[Dict[str, Any]]:
-    data = api_get(f"/showings/cinemas?filmId={FILM_ID}")
+def fetch_all_cinemas() -> List[Dict[str, Any]]:
+    """
+    Fetch the FULL Vue UK cinema directory.
+    NOTE: no ?filmId=… here — that would restrict to only sites with
+    on‑sale sessions for King.
+    """
+    data = api_get("/showings/cinemas")
+    # Response shape: {"result": [{"cinemas": [...]}]}
     result = data.get("result") or []
-    return result[0].get("cinemas", []) if result else []
+    if result and isinstance(result[0], dict) and "cinemas" in result[0]:
+        return result[0]["cinemas"]
+    return result
 
 
-def fetch_cinema_all_sessions(cinema: Dict[str, Any]
+def fetch_sessions_for_cinema(cinema: Dict[str, Any]
                               ) -> Tuple[List[Dict[str, Any]], Dict[str, int]]:
     """
-    Fetch ALL sessions for a cinema across ALL dates.
-    NOTE: minEmbargoLevel is intentionally omitted so embargoed
-    sessions (scheduled-but-not-yet-on-sale) also show up.
+    Fetch ALL sessions for this cinema across ALL dates.
+    minEmbargoLevel is intentionally omitted so embargoed sessions
+    (scheduled-but-not-yet-bookable) also appear.
     """
     cinema_id = cinema["cinemaId"]
     cinema_name = cinema.get("name") or cinema_id
@@ -173,7 +181,6 @@ def parse_seat_totals(seat_result: Dict[str, Any]) -> Tuple[int, int]:
 
 
 def aggregate_by_date(results: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
-    """Aggregate seat stats grouped by session date."""
     agg: Dict[str, Dict[str, Any]] = defaultdict(
         lambda: {"shows": 0, "tickets": 0, "capacity": 0, "gross": 0.0,
                  "theatres": set(), "FF": 0, "HF": 0}
@@ -205,10 +212,10 @@ def aggregate_by_date(results: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]
 
 # ─── main ─────────────────────────────────────────────────────────────────
 def main() -> int:
-    print(f"▸ Vue UK scraper — film={FILM_ID}  (ALL dates)")
+    print(f"▸ Vue UK scraper — film={FILM_ID}  (ALL dates, full cinema directory)")
     t_start = time.time()
 
-    # ── 1. solve challenge via FlareSolverr ──
+    # ── 1. FlareSolverr auth ──
     try:
         solution = solve_challenge_via_flaresolverr("https://www.myvue.com/")
     except Exception as exc:
@@ -217,26 +224,26 @@ def main() -> int:
 
     build_session_from_flaresolverr(solution)
 
-    # ── 2. cinema list ──
-    print("▸ fetching cinema list …")
+    # ── 2. FULL cinema directory ──
+    print("▸ fetching full Vue UK cinema directory …")
     try:
-        cinemas = fetch_cinemas()
+        cinemas = fetch_all_cinemas()
     except Exception as exc:
-        print(f"✗ cinema list failed: {exc}", file=sys.stderr)
+        print(f"✗ cinema directory failed: {exc}", file=sys.stderr)
         return 1
-    print(f"  {len(cinemas)} cinemas")
+    print(f"  {len(cinemas)} total Vue cinemas")
 
     if not cinemas:
         print("No cinemas returned — nothing to do.")
         return 0
 
-    # ── 3. sessions (all dates, all cinemas) ──
-    print("▸ fetching sessions across ALL dates …")
+    # ── 3. sessions across ALL cinemas × ALL dates ──
+    print("▸ fetching King sessions across all cinemas & all dates …")
     all_sessions: List[Dict[str, Any]] = []
     per_cinema: Dict[str, Dict[str, Any]] = {}
 
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
-        futures = {pool.submit(fetch_cinema_all_sessions, c): c for c in cinemas}
+        futures = {pool.submit(fetch_sessions_for_cinema, c): c for c in cinemas}
         for fut in as_completed(futures):
             c = futures[fut]
             try:
@@ -250,10 +257,10 @@ def main() -> int:
             except Exception as exc:
                 print(f"  ✗ sessions {c.get('cinemaId')}: {exc}")
 
-    # ── 3a. per-cinema × per-date cross-check log ──
-    print("\n▸ Per-cinema session counts (cross-check):")
-    print(f"    {'Cinema':<42s} {'ID':<8s}  Dates (date:count)")
-    print("    " + "─" * 88)
+    # ── 3a. per‑cinema × per‑date cross‑check ──
+    print("\n▸ Per‑cinema King session counts (cross‑check):")
+    print(f"    {'Cinema':<44s} {'ID':<8s}  Dates (date:count)")
+    print("    " + "─" * 90)
     for cid in sorted(per_cinema.keys(), key=lambda x: per_cinema[x]["name"]):
         info = per_cinema[cid]
         if not info["per_date"]:
@@ -262,24 +269,24 @@ def main() -> int:
             dates_str = ", ".join(
                 f"{d}:{n}" for d, n in sorted(info["per_date"].items())
             )
-        print(f"    {info['name']:<42s} {cid:<8s}  {dates_str}")
+        print(f"    {info['name']:<44s} {cid:<8s}  {dates_str}")
 
-    # ── 3b. sessions per date (chain-wide) ──
+    # ── 3b. chain‑wide sessions per date ──
     sessions_by_date: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     for s in all_sessions:
         sessions_by_date[s["date"]].append(s)
 
-    print(f"\n▸ Chain-wide sessions per date ({len(all_sessions)} total):")
+    print(f"\n▸ Chain‑wide King sessions per date ({len(all_sessions)} total):")
     for date in sorted(sessions_by_date.keys()):
         venues = len({s["cinemaId"] for s in sessions_by_date[date]})
         print(f"    {date}  →  {len(sessions_by_date[date]):>3d} session(s) "
               f"across {venues} venue(s)")
 
     if not all_sessions:
-        print("\nNo sessions returned for any date.")
+        print("\nNo King sessions returned for any date.")
         return 0
 
-    # ── 4. seat maps (all sessions, all dates) ──
+    # ── 4. seat maps for every session ──
     print(f"\n▸ fetching seat maps for {len(all_sessions)} session(s) …")
     seat_results: List[Dict[str, Any]] = []
     failed_sessions: List[Dict[str, Any]] = []
@@ -305,7 +312,7 @@ def main() -> int:
         print("No seat data aggregated.")
         return 0
 
-    # ── 5. per-date summary table ──
+    # ── 5. per‑date summary table ──
     print("\n" + "═" * 92)
     print(f"  VUE UK — {FILM_ID} — ALL DATES")
     print("═" * 92)
@@ -330,9 +337,7 @@ def main() -> int:
         total_gross += d["gross"]
         total_ff += d["FF"]
         total_hf += d["HF"]
-        all_venues.update(
-            s["cinemaId"] for s in sessions_by_date[date]
-        )
+        all_venues.update(s["cinemaId"] for s in sessions_by_date[date])
 
     print("  " + "─" * 88)
     total_occ = (total_tickets / total_capacity * 100) if total_capacity else 0.0
@@ -341,12 +346,12 @@ def main() -> int:
           f"£{total_gross:>9,.0f} {total_ff:>4d} {total_hf:>4d}")
     print("═" * 92)
 
-    # ── 6. per-venue breakdown for the main target date ──
+    # ── 6. per‑venue breakdown for the target date ──
     target_seats = [r for r in seat_results if r["session"]["date"] == TARGET_DATE]
     if target_seats:
-        print(f"\n▸ {TARGET_DATE} per-venue breakdown:")
-        print(f"  {'Venue':<42s} {'Shows':>6s} {'Sold':>6s} {'Total':>6s} {'Occ%':>7s}")
-        print("  " + "─" * 72)
+        print(f"\n▸ {TARGET_DATE} per‑venue breakdown:")
+        print(f"  {'Venue':<44s} {'Shows':>6s} {'Sold':>6s} {'Total':>6s} {'Occ%':>7s}")
+        print("  " + "─" * 74)
         by_venue: Dict[str, Dict[str, Any]] = defaultdict(
             lambda: {"shows": 0, "sold": 0, "total": 0}
         )
@@ -360,14 +365,14 @@ def main() -> int:
         for cname in sorted(by_venue.keys()):
             v = by_venue[cname]
             occ = (v["sold"] / v["total"] * 100) if v["total"] else 0.0
-            print(f"  {cname:<42s} {v['shows']:>6d} {v['sold']:>6d} "
+            print(f"  {cname:<44s} {v['shows']:>6d} {v['sold']:>6d} "
                   f"{v['total']:>6d} {occ:>6.1f}%")
-        print("  " + "─" * 72)
+        print("  " + "─" * 74)
         vshows = sum(v["shows"] for v in by_venue.values())
         vsold = sum(v["sold"] for v in by_venue.values())
         vtotal = sum(v["total"] for v in by_venue.values())
         vocc = (vsold / vtotal * 100) if vtotal else 0.0
-        print(f"  {'SUBTOTAL':<42s} {vshows:>6d} {vsold:>6d} {vtotal:>6d} {vocc:>6.1f}%")
+        print(f"  {'SUBTOTAL':<44s} {vshows:>6d} {vsold:>6d} {vtotal:>6d} {vocc:>6.1f}%")
     else:
         print(f"\n⚠ No sessions found for {TARGET_DATE}.")
 
@@ -387,7 +392,7 @@ def main() -> int:
         "elapsed_seconds": round(elapsed, 1),
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
-    fname = f"vue_king_all_dates.json"
+    fname = "vue_king_all_dates.json"
     with open(fname, "w", encoding="utf-8") as fh:
         json.dump(out, fh, indent=2, default=str)
     print(f"  → {fname} written")
