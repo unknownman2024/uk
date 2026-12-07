@@ -2,19 +2,13 @@
 """
 Merged Cineworld + Vue UK — All Indian movies on 2026-12-07
 
-Pipeline:
-  1. FlareSolverr bootstrap Flicks (1 call) → explicit-Cookie approach.
-  2. Genre page → all Indian movie slugs.
-  3. For each movie: scan Flicks regional sessions (cached-first).
-     Extract BOTH Cineworld showtime IDs + Vue session URLs from the SAME HTML.
-  4. Enrich Cineworld via OCAPI (metadata + seat stats).
-  5. Enrich Vue via API (session prices + seat stats).
-  6. Per movie: Vue ATP from real prices; Cineworld ATP = Vue ATP × 1.20.
-  7. Write data/advance/{ddmmyyyy}.json + index.json.
-
-Requires:
-  pip install curl_cffi requests beautifulsoup4
-  Running FlareSolverr on http://localhost:8191/v1
+Key changes vs. previous:
+  • Scans ALL 70 Flicks regions per movie (not just 8)
+  • Two-phase parallel scan: date-check → session-fetch, 25 workers
+  • Retry-on-429 in flicks_get so a single rate-limit doesn't kill a movie
+  • Parallel Cineworld seat enrichment (6 workers, respects OCAPI limits)
+  • Parallel Vue seat enrichment (8 workers)
+  • Same output format: data/advance/{ddmmyyyy}.json + index.json
 """
 
 import json
@@ -46,7 +40,15 @@ FLARESOLVERR = "http://localhost:8191/v1"
 
 MAX_WORKERS = 8
 FLICKS_MAX_PAGES = 3
-FLICKS_DELAY = 0.8
+FLICKS_DELAY = 0.4
+
+# Flicks scan tuning
+FLICKS_DATE_WORKERS = 25    # date-check phase (fast)
+FLICKS_SESSION_WORKERS = 15  # session-fetch phase (heavier responses)
+
+# Enrichment tuning
+CW_ENRICH_WORKERS = 6       # OCAPI has per-IP limits
+VUE_ENRICH_WORKERS = 8
 
 DATE_ATTR_PAT = re.compile(r'data-date=["\'](\d{4}-\d{2}-\d{2})["\']')
 VUE_SESSION_PAT = re.compile(r"/book-tickets/summary/(\d+)/(HO\d+)/(\d+)")
@@ -55,6 +57,7 @@ CINEWORLD_SESSION_PAT = re.compile(r"/order/showtimes/(\d+-\d+)/")
 NON_MOVIE_SLUGS = {"coming-soon", "in-cinemas", "now-showing",
                    "streaming", "popular", "top-rated"}
 
+# ─── ALL 70 Flicks regions ────────────────────────────────────────────────
 REGIONS_TO_TRY = [
     "london-central", "london-south-east", "london-west", "london-north",
     "london-south-west", "london-east", "london-north-west",
@@ -99,7 +102,6 @@ FLICKS_COOKIES: Dict[str, str] = {}
 FLICKS_UA: str = ""
 VUE_SESSION = None
 CW_GUEST_TOKEN = ""
-_REGIONS_WITH_TARGET_DATE: Set[str] = set()
 
 
 # ─── helpers ───────────────────────────────────────────────────────────────
@@ -165,10 +167,11 @@ def bootstrap_vue() -> None:
     print(f"  ✓ {len(sol.get('cookies', []))} cookies")
 
 
-# ─── Flicks HTTP (explicit Cookie header like Cineworld script) ─────────
+# ─── Flicks HTTP (with 429 backoff) ───────────────────────────────────────
 def flicks_get(url: str, is_ajax: bool = False,
                geo_region: Optional[str] = None,
-               referer: Optional[str] = None) -> str:
+               referer: Optional[str] = None,
+               retries: int = 3) -> str:
     headers = {
         "User-Agent": FLICKS_UA,
         "Accept": "*/*",
@@ -187,12 +190,29 @@ def flicks_get(url: str, is_ajax: bool = False,
         cookies["geo"] = urllib.parse.quote(geo_json)
     headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in cookies.items())
 
-    r = requests.get(url, headers=headers, timeout=20)
-    r.raise_for_status()
-    return r.text
+    last_exc: Optional[Exception] = None
+    for attempt in range(retries):
+        try:
+            r = requests.get(url, headers=headers, timeout=20)
+            if r.status_code == 429:
+                wait = min(20, 2 ** attempt)
+                print(f"  ⚠ Flicks 429 — waiting {wait}s")
+                time.sleep(wait)
+                continue
+            r.raise_for_status()
+            return r.text
+        except requests.RequestException as exc:
+            last_exc = exc
+            if attempt < retries - 1:
+                time.sleep(1.0 * (attempt + 1))
+                continue
+            raise
+    if last_exc:
+        raise last_exc
+    raise RuntimeError(f"Flicks exhausted retries: {url}")
 
 
-# ─── Flicks sessions parser (from Cineworld script) ────────────────────
+# ─── Flicks sessions parser (unchanged) ──────────────────────────────────
 class SessionsHTMLParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -310,66 +330,136 @@ def discover_indian_movies() -> List[Dict[str, str]]:
     return list(movies.values())
 
 
-# ─── Flicks scan: extract BOTH chains in ONE pass ───────────────────────
-def scan_movie(movie_slug: str, movie_title: str) -> Dict[str, Any]:
-    result = {
-        "slug": movie_slug, "title": movie_title,
-        "cineworld_sessions": {},
-        "vue_sessions": {},
+# ─── Full-region scan ────────────────────────────────────────────────────
+def check_region_dates(movie_slug: str, region: str) -> List[str]:
+    try:
+        html = flicks_get(
+            f"{FLICKS_BASE}/movie/times/{movie_slug}/{region}/",
+            is_ajax=True, referer=f"{FLICKS_BASE}/movie/{movie_slug}/",
+        )
+        return list(dict.fromkeys(DATE_ATTR_PAT.findall(html)))
+    except Exception:
+        return []
+
+
+def fetch_region_sessions(movie_slug: str, region: str) -> List[Dict[str, Any]]:
+    try:
+        html = flicks_get(
+            f"{FLICKS_BASE}/movie/sessions/{movie_slug}/{TARGET_DATE}/region/",
+            is_ajax=True, geo_region=region,
+            referer=f"{FLICKS_BASE}/movie/{movie_slug}/",
+        )
+    except Exception:
+        return []
+    parser = SessionsHTMLParser()
+    parser.feed(html)
+    return parser.cinemas
+
+
+def scan_all_movies(movies: List[Dict[str, str]]) -> List[Dict[str, Any]]:
+    """Parallel scan across (movie, region) — all 70 regions for every movie."""
+    print(f"\n▸ Phase 1: date-checks across {len(movies)} movies × {len(REGIONS_TO_TRY)} regions "
+          f"({len(movies) * len(REGIONS_TO_TRY)} requests, {FLICKS_DATE_WORKERS} workers) …")
+    date_tasks = [(m, r) for m in movies for r in REGIONS_TO_TRY]
+    date_results: Dict[Tuple[str, str], List[str]] = {}
+    done = 0
+    with ThreadPoolExecutor(max_workers=FLICKS_DATE_WORKERS) as pool:
+        futures = {
+            pool.submit(check_region_dates, m["slug"], r): (m["slug"], r)
+            for m, r in date_tasks
+        }
+        for fut in as_completed(futures):
+            key = futures[fut]
+            try:
+                date_results[key] = fut.result()
+            except Exception:
+                date_results[key] = []
+            done += 1
+            if done % 100 == 0:
+                print(f"  … {done}/{len(date_tasks)} date checks")
+
+    # Build session tasks — one per (movie, region) where target date exists
+    session_tasks: List[Tuple[Dict[str, str], str]] = []
+    for movie in movies:
+        count = 0
+        for region in REGIONS_TO_TRY:
+            if TARGET_DATE in date_results.get((movie["slug"], region), []):
+                session_tasks.append((movie, region))
+                count += 1
+        print(f"  ✓ {movie['title'][:36]:<36s} → {count} region(s) with {TARGET_DATE}")
+
+    if not session_tasks:
+        return []
+
+    print(f"\n▸ Phase 2: fetching sessions from {len(session_tasks)} (movie, region) pair(s) "
+          f"({FLICKS_SESSION_WORKERS} workers) …")
+
+    movie_data: Dict[str, Dict[str, Any]] = {
+        m["slug"]: {
+            "slug": m["slug"], "title": m["title"],
+            "cineworld_sessions": {}, "vue_sessions": {},
+            "regions_found": set(),
+        }
+        for m in movies
     }
-    regions_ordered = (
-        [r for r in REGIONS_TO_TRY if r in _REGIONS_WITH_TARGET_DATE]
-        + [r for r in REGIONS_TO_TRY if r not in _REGIONS_WITH_TARGET_DATE]
-    )
-    for region in regions_ordered[:8]:
-        try:
-            date_html = flicks_get(
-                f"{FLICKS_BASE}/movie/times/{movie_slug}/{region}/",
-                is_ajax=True, referer=f"{FLICKS_BASE}/movie/{movie_slug}/",
-            )
-            dates = list(dict.fromkeys(DATE_ATTR_PAT.findall(date_html)))
-        except Exception:
-            continue
-        if TARGET_DATE not in dates:
-            continue
-        _REGIONS_WITH_TARGET_DATE.add(region)
 
-        try:
-            session_html = flicks_get(
-                f"{FLICKS_BASE}/movie/sessions/{movie_slug}/{TARGET_DATE}/region/",
-                is_ajax=True, geo_region=region,
-                referer=f"{FLICKS_BASE}/movie/{movie_slug}/",
-            )
-        except Exception:
-            continue
+    done = 0
+    with ThreadPoolExecutor(max_workers=FLICKS_SESSION_WORKERS) as pool:
+        futures = {
+            pool.submit(fetch_region_sessions, m["slug"], r): (m, r)
+            for m, r in session_tasks
+        }
+        for fut in as_completed(futures):
+            movie, region = futures[fut]
+            done += 1
+            try:
+                cinemas = fut.result()
+            except Exception:
+                continue
+            if cinemas:
+                movie_data[movie["slug"]]["regions_found"].add(region)
+            for cinema in cinemas:
+                for sess in cinema.get("sessions", []):
+                    url = sess.get("booking_url", "")
+                    cw = CINEWORLD_SESSION_PAT.search(url)
+                    if cw:
+                        movie_data[movie["slug"]]["cineworld_sessions"][cw.group(1)] = {
+                            "cinema": cinema.get("name", ""),
+                            "time_24h": sess.get("time_24h") or "",
+                            "time_display": sess.get("time_display") or "",
+                            "formats": sess.get("formats", []),
+                            "region": region,
+                        }
+                        continue
+                    vue = VUE_SESSION_PAT.search(url)
+                    if vue:
+                        cid, fid, sid = vue.groups()
+                        movie_data[movie["slug"]]["vue_sessions"][sid] = {
+                            "cinema_id": cid,
+                            "cinema": cinema.get("name", ""),
+                            "film_id": fid,
+                            "time_24h": sess.get("time_24h") or "",
+                            "time_display": sess.get("time_display") or "",
+                            "formats": sess.get("formats", []),
+                            "region": region,
+                        }
+            if done % 50 == 0:
+                print(f"  … {done}/{len(session_tasks)} session fetches")
 
-        parser = SessionsHTMLParser()
-        parser.feed(session_html)
-        for cinema in parser.cinemas:
-            for sess in cinema["sessions"]:
-                url = sess.get("booking_url", "")
-                cw = CINEWORLD_SESSION_PAT.search(url)
-                if cw:
-                    result["cineworld_sessions"][cw.group(1)] = {
-                        "cinema": cinema["name"],
-                        "time_24h": sess.get("time_24h") or "",
-                        "time_display": sess.get("time_display") or "",
-                        "formats": sess.get("formats", []),
-                    }
-                    continue
-                vue = VUE_SESSION_PAT.search(url)
-                if vue:
-                    cid, fid, sid = vue.groups()
-                    result["vue_sessions"][sid] = {
-                        "cinema_id": cid,
-                        "cinema": cinema["name"],
-                        "film_id": fid,
-                        "time_24h": sess.get("time_24h") or "",
-                        "time_display": sess.get("time_display") or "",
-                        "formats": sess.get("formats", []),
-                    }
-        if result["cineworld_sessions"] and result["vue_sessions"]:
-            break
+    # Print per-movie totals
+    print("\n▸ Scan results:")
+    result = []
+    for movie in movies:
+        data = movie_data[movie["slug"]]
+        cw_count = len(data["cineworld_sessions"])
+        vue_count = len(data["vue_sessions"])
+        regions = len(data["regions_found"])
+        if cw_count or vue_count:
+            result.append(data)
+            print(f"  ✓ {movie['title'][:36]:<36s}  CW={cw_count:>3d}  VUE={vue_count:>3d}  "
+                  f"({regions} region(s))")
+        else:
+            print(f"  · {movie['title'][:36]:<36s}  (no sessions on {TARGET_DATE})")
     return result
 
 
@@ -404,18 +494,17 @@ def cineworld_ocapi_get(path: str, token: str) -> Dict[str, Any]:
     return r.json()
 
 
-def fetch_cineworld_showtimes_metadata(token: str) -> Tuple[Dict[str, Any], Dict[str, str], Dict[str, Any]]:
-    """Return (showtimes_map, attrs_map, sites_map) for TARGET_DATE across all sites."""
-    print("  ▸ Cineworld sites + showtimes …")
+def fetch_cineworld_metadata(token: str) -> Tuple[Dict[str, Any], Dict[str, str], Dict[str, Any]]:
+    """Bulk fetch showtimes for TARGET_DATE across all sites."""
+    print("  ▸ Cineworld sites + showtimes metadata …")
     sites_resp = cineworld_ocapi_get("/ocapi/v1/sites", token)
     sites_map = {s["id"]: s for s in sites_resp.get("sites", [])}
     all_sites = list(sites_map.keys())
-    print(f"  · {len(all_sites)} Cineworld sites")
+    print(f"  · {len(all_sites)} sites")
 
     showtimes_map: Dict[str, Any] = {}
     attrs_map: Dict[str, str] = {}
-    batch_size = 10
-    batches = [all_sites[i:i+batch_size] for i in range(0, len(all_sites), batch_size)]
+    batches = [all_sites[i:i+10] for i in range(0, len(all_sites), 10)]
 
     def fetch_batch(batch):
         qs = "&".join(f"siteIds={urllib.parse.quote(x)}" for x in batch)
@@ -429,41 +518,60 @@ def fetch_cineworld_showtimes_metadata(token: str) -> Tuple[Dict[str, Any], Dict
                     attrs_map[a["id"]] = lbl
             for st in resp.get("showtimes", []):
                 showtimes_map[st["id"]] = st
-    print(f"  ✓ {len(showtimes_map)} Cineworld showtimes on {TARGET_DATE}")
+    print(f"  ✓ {len(showtimes_map)} showtimes on {TARGET_DATE}")
     return showtimes_map, attrs_map, sites_map
 
 
-def cineworld_seat_stats(showtime_id: str, token: str) -> Dict[str, int]:
-    data = cineworld_ocapi_get(
-        f"/ocapi/v1/showtimes/{showtime_id}/seat-availability", token
-    )
-    summary = data.get("summary") or {}
-    seats = data.get("seatAvailabilities") or []
-    sold = sum(1 for s in seats if (s.get("status") or "").lower() == "sold")
-    total = int(summary.get("totalCount") or len(seats))
-    return {"sold": sold, "total": total}
+def enrich_cineworld_parallel(
+    movies_data: List[Dict[str, Any]],
+    showtimes_map: Dict[str, Any],
+    attrs_map: Dict[str, str],
+    sites_map: Dict[str, Any],
+) -> None:
+    """Fetch seat stats for every Cineworld session across all movies."""
+    # Collect all (movie_info, session_id) pairs
+    tasks: List[Tuple[Dict[str, Any], str]] = []
+    for info in movies_data:
+        for sid in info["cineworld_sessions"]:
+            if sid in showtimes_map:
+                tasks.append((info, sid))
 
+    print(f"  ▸ Enriching {len(tasks)} Cineworld session(s) ({CW_ENRICH_WORKERS} workers) …")
+    done = 0
+    failed = 0
 
-def enrich_cineworld(movie_info: Dict[str, Any], showtimes_map: Dict[str, Any],
-                     attrs_map: Dict[str, str], sites_map: Dict[str, Any]) -> None:
-    for sid, info in movie_info["cineworld_sessions"].items():
-        if sid not in showtimes_map:
-            continue
-        try:
-            stats = cineworld_seat_stats(sid, CW_GUEST_TOKEN)
-            info["seats"] = stats
-            st = showtimes_map[sid]
-            site_id = st.get("siteId", "")
-            site = sites_map.get(site_id, {})
-            site_name = site.get("name", {}).get("text", site_id)
-            starts_at = st.get("schedule", {}).get("startsAt", "")
-            tm = re.search(r"T(\d{2}:\d{2})", starts_at)
-            info["cinema_ocapi"] = site_name
-            info["time_ocapi"] = tm.group(1) if tm else info.get("time_24h", "")
-            fmt = [attrs_map.get(a, "") for a in st.get("attributeIds", [])]
-            info["formats_ocapi"] = [f for f in fmt if f and f != "2D"]
-        except Exception as exc:
-            print(f"  ✗ CW {sid}: {exc}")
+    def do_one(info: Dict[str, Any], sid: str) -> None:
+        data = cineworld_ocapi_get(
+            f"/ocapi/v1/showtimes/{sid}/seat-availability", CW_GUEST_TOKEN
+        )
+        summary = data.get("summary") or {}
+        seats = data.get("seatAvailabilities") or []
+        sold = sum(1 for s in seats if (s.get("status") or "").lower() == "sold")
+        total = int(summary.get("totalCount") or len(seats))
+        entry = info["cineworld_sessions"][sid]
+        entry["seats"] = {"sold": sold, "total": total}
+        st = showtimes_map[sid]
+        site = sites_map.get(st.get("siteId", ""), {})
+        site_name = site.get("name", {}).get("text", st.get("siteId", ""))
+        starts_at = st.get("schedule", {}).get("startsAt", "")
+        tm = re.search(r"T(\d{2}:\d{2})", starts_at)
+        entry["cinema_ocapi"] = site_name
+        entry["time_ocapi"] = tm.group(1) if tm else entry.get("time_24h", "")
+        fmt = [attrs_map.get(a, "") for a in st.get("attributeIds", [])]
+        entry["formats_ocapi"] = [f for f in fmt if f and f != "2D"]
+
+    with ThreadPoolExecutor(max_workers=CW_ENRICH_WORKERS) as pool:
+        futures = {pool.submit(do_one, info, sid): (info, sid) for info, sid in tasks}
+        for fut in as_completed(futures):
+            done += 1
+            try:
+                fut.result()
+            except Exception as exc:
+                failed += 1
+                if failed <= 5:
+                    print(f"  ✗ CW {futures[fut][1]}: {exc}")
+            if done % 20 == 0:
+                print(f"    … {done}/{len(tasks)} ({failed} failed)")
 
 
 # ─── Vue enrichment ─────────────────────────────────────────────────────
@@ -487,12 +595,17 @@ def parse_seat_totals(seats: Dict[str, Any]) -> Tuple[int, int]:
     return total, sold
 
 
-def vue_fetch_prices(movie_info: Dict[str, Any]) -> Dict[str, Optional[str]]:
-    """Return {session_id: formattedPrice} for this movie's (cinema, film) pairs."""
-    pairs = {(info["cinema_id"], info["film_id"])
-             for info in movie_info["vue_sessions"].values()}
-    price_map: Dict[str, Optional[str]] = {}
-    for cid, fid in pairs:
+def enrich_vue_parallel(movies_data: List[Dict[str, Any]]) -> None:
+    # Phase A: fetch prices per (cinema, film) pair once
+    print(f"  ▸ Fetching Vue prices per (cinema, film) pair …")
+    price_map_global: Dict[str, Optional[str]] = {}
+    pairs: Set[Tuple[str, str]] = set()
+    for info in movies_data:
+        for v in info["vue_sessions"].values():
+            pairs.add((v["cinema_id"], v["film_id"]))
+
+    def fetch_prices(pair: Tuple[str, str]) -> None:
+        cid, fid = pair
         try:
             data = vue_api_get(
                 f"/showings/cinemas/{cid}/films?filmId={fid}&includesSession=true"
@@ -502,28 +615,48 @@ def vue_fetch_prices(movie_info: Dict[str, Any]) -> Dict[str, Optional[str]]:
                     if (group.get("date") or "")[:10] != TARGET_DATE:
                         continue
                     for s in group.get("sessions", []):
-                        price_map[str(s["sessionId"])] = s.get("formattedPrice")
+                        price_map_global[str(s["sessionId"])] = s.get("formattedPrice")
         except Exception:
             pass
-    return price_map
+
+    with ThreadPoolExecutor(max_workers=VUE_ENRICH_WORKERS) as pool:
+        list(pool.map(fetch_prices, pairs))
+
+    # Phase B: fetch seat maps for every Vue session
+    tasks: List[Tuple[Dict[str, Any], str]] = []
+    for info in movies_data:
+        for sid in info["vue_sessions"]:
+            tasks.append((info, sid))
+
+    print(f"  ▸ Enriching {len(tasks)} Vue session(s) ({VUE_ENRICH_WORKERS} workers) …")
+    done = 0
+    failed = 0
+
+    def do_one(info: Dict[str, Any], sid: str) -> None:
+        v = info["vue_sessions"][sid]
+        data = vue_api_get(f"/booking/Session/{v['cinema_id']}/{sid}/seats")
+        seats = data.get("result", {})
+        total, sold = parse_seat_totals(seats)
+        v["seats"] = {"sold": sold, "total": total}
+        v["price"] = safe_price(price_map_global.get(sid))
+
+    with ThreadPoolExecutor(max_workers=VUE_ENRICH_WORKERS) as pool:
+        futures = {pool.submit(do_one, info, sid): (info, sid) for info, sid in tasks}
+        for fut in as_completed(futures):
+            done += 1
+            try:
+                fut.result()
+            except Exception as exc:
+                failed += 1
+                if failed <= 5:
+                    print(f"  ✗ Vue {futures[fut][1]}: {exc}")
+            if done % 20 == 0:
+                print(f"    … {done}/{len(tasks)} ({failed} failed)")
 
 
-def enrich_vue(movie_info: Dict[str, Any], price_map: Dict[str, Optional[str]]) -> None:
-    for sid, info in movie_info["vue_sessions"].items():
-        cid = info["cinema_id"]
-        try:
-            data = vue_api_get(f"/booking/Session/{cid}/{sid}/seats")
-            seats = data.get("result", {})
-            total, sold = parse_seat_totals(seats)
-            info["seats"] = {"sold": sold, "total": total}
-            info["price"] = safe_price(price_map.get(sid))
-        except Exception as exc:
-            print(f"  ✗ Vue {sid}: {exc}")
-
-
-# ─── Merge ──────────────────────────────────────────────────────────────
+# ─── Summary ────────────────────────────────────────────────────────────
 def compute_summary(movie_info: Dict[str, Any]) -> Dict[str, Any]:
-    # ── Vue side ──
+    # Vue side
     vue_shows = vue_tickets = vue_capacity = 0
     vue_gross = 0.0
     vue_showtimes = []
@@ -548,7 +681,7 @@ def compute_summary(movie_info: Dict[str, Any]) -> Dict[str, Any]:
         })
     vue_atp = (vue_gross / vue_tickets) if vue_tickets else 0.0
 
-    # ── Cineworld side (ATP = Vue ATP × 1.20) ──
+    # Cineworld side (ATP = Vue ATP × 1.20)
     cw_atp = (vue_atp * 1.20) if vue_atp > 0 else 8.0
     cw_shows = cw_tickets = cw_capacity = 0
     cw_gross = 0.0
@@ -610,39 +743,23 @@ def main() -> int:
         print("✗ no Indian movies discovered")
         return 1
 
-    print(f"\n▸ Scanning Flicks sessions (both chains) across regions …")
-    movies_data: List[Dict[str, Any]] = []
-    for movie in movies:
-        info = scan_movie(movie["slug"], movie["title"])
-        cw_count = len(info["cineworld_sessions"])
-        vue_count = len(info["vue_sessions"])
-        if cw_count or vue_count:
-            movies_data.append(info)
-            print(f"  ✓ {movie['title'][:36]:<36s}  CW={cw_count:>2d}  VUE={vue_count:>2d}")
-        else:
-            print(f"  · {movie['title'][:36]:<36s}  (no target-date sessions)")
-
+    movies_data = scan_all_movies(movies)
     if not movies_data:
         print("No movies with sessions — done")
         return 0
 
-    # Cineworld enrichment
-    print(f"\n▸ Enriching Cineworld …")
+    # ── Cineworld enrichment ──
+    print(f"\n▸ Cineworld enrichment …")
     CW_GUEST_TOKEN = fetch_cineworld_guest_token()
-    cw_showtimes_map, cw_attrs_map, cw_sites_map = fetch_cineworld_showtimes_metadata(CW_GUEST_TOKEN)
-    for info in movies_data:
-        if info["cineworld_sessions"]:
-            enrich_cineworld(info, cw_showtimes_map, cw_attrs_map, cw_sites_map)
+    cw_showtimes_map, cw_attrs_map, cw_sites_map = fetch_cineworld_metadata(CW_GUEST_TOKEN)
+    enrich_cineworld_parallel(movies_data, cw_showtimes_map, cw_attrs_map, cw_sites_map)
 
-    # Vue enrichment
+    # ── Vue enrichment ──
     bootstrap_vue()
-    print(f"\n▸ Enriching Vue …")
-    for info in movies_data:
-        if info["vue_sessions"]:
-            price_map = vue_fetch_prices(info)
-            enrich_vue(info, price_map)
+    print(f"\n▸ Vue enrichment …")
+    enrich_vue_parallel(movies_data)
 
-    # Summarize + print
+    # ── Summaries ──
     summaries = [compute_summary(info) for info in movies_data]
 
     print("\n" + "═" * 112)
@@ -659,10 +776,10 @@ def main() -> int:
               f"£{vue['atp']:>6.2f} | {cb['tickets']:>7d} £{cb['gross']:>10,.0f}")
     print("═" * 112)
 
-    # Write output
+    # ── Write output ──
     out_dir = Path(OUTPUT_DIR)
     out_dir.mkdir(parents=True, exist_ok=True)
-    fname = date_to_filename(TARGET_DATE)  # 07122026
+    fname = date_to_filename(TARGET_DATE)
     out_path = out_dir / fname
 
     payload = {
@@ -677,7 +794,7 @@ def main() -> int:
 
     # Update index.json
     index_path = out_dir / "index.json"
-    dates = {}
+    dates: Dict[str, Dict[str, str]] = {}
     if index_path.exists():
         try:
             dates = {d["date"]: d for d in json.loads(index_path.read_text()).get("dates", [])
