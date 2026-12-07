@@ -1,76 +1,70 @@
 {
   "filmId": "HO00021059",
   "aggregate_by_date": {
-    "2026-12-26": {
-      "shows": 10,
-      "tickets": 30,
-      "capacity": 1549,
-      "gross": 175.7,
-      "theatres": 8,
+    "2026-12-27": {
+      "shows": 45,
+      "tickets": 140,
+      "capacity": 6556,
+      "gross": 988.1000000000001,
+      "theatres": 41,
       "FF": 0,
       "HF": 0
     },
-    "2026-12-24": {
-      "shows": 8,
-      "tickets": 123,
-      "capacity": 1183,
-      "gross": 790.2699999999999,
-      "theatres": 8,
+    "2026-12-26": {
+      "shows": 45,
+      "tickets": 199,
+      "capacity": 6240,
+      "gross": 1519.5100000000004,
+      "theatres": 41,
       "FF": 0,
       "HF": 0
     },
     "2026-12-28": {
-      "shows": 10,
-      "tickets": 21,
-      "capacity": 1549,
-      "gross": 128.79000000000002,
-      "theatres": 8,
+      "shows": 47,
+      "tickets": 127,
+      "capacity": 6689,
+      "gross": 1002.2300000000005,
+      "theatres": 42,
       "FF": 0,
       "HF": 0
     },
-    "2026-12-27": {
-      "shows": 10,
-      "tickets": 44,
-      "capacity": 1549,
-      "gross": 253.06,
-      "theatres": 8,
-      "FF": 0,
+    "2026-12-24": {
+      "shows": 48,
+      "tickets": 788,
+      "capacity": 6680,
+      "gross": 6235.120000000001,
+      "theatres": 45,
+      "FF": 3,
       "HF": 0
     },
     "2026-12-25": {
-      "shows": 7,
-      "tickets": 25,
-      "capacity": 1633,
-      "gross": 147.25000000000003,
-      "theatres": 2,
+      "shows": 43,
+      "tickets": 146,
+      "capacity": 9381,
+      "gross": 1190.0400000000004,
+      "theatres": 14,
       "FF": 0,
       "HF": 0
     }
   },
   "per_cinema": {
-    "10099": {
-      "name": "10099",
-      "per_date": {
-        "2026-12-24": 1,
-        "2026-12-26": 1,
-        "2026-12-27": 1,
-        "2026-12-28": 1
-      },
-      "total": 4
+    "10077": {
+      "name": "Altrincham",
+      "per_date": {},
+      "total": 0
     },
-    "10015": {
-      "name": "10015",
-      "per_date": {
-        "2026-12-24": 1,
-        "2026-12-25": 4,
-        "2026-12-26": 3,
-        "2026-12-27": 3,
-        "2026-12-28": 3
-      },
-      "total": 14
+    "10051": {
+      "name": "Accrington",
+      "per_date": {},
+      "total": 0
+    },
+    "10094": {
+      "name": "Ashbourne (Ashbourne Retail Park)",
+      "per_date": {},
+      "total": 0
     },
     "10007": {
-      "name": "10007",
+      "name": "Blackburn",
       "per_date": {
         "2026-12-24": 1,
         "2026-12-26": 1,
@@ -79,29 +73,28 @@
       },
       "total": 4
     },
-    "10018": {
-      "name": "10018",
-      "per_date": {
-        "2026-12-24": 1,
-        "2026-12-26": 1,
-        "2026-12-27": 1,
-        "2026-12-28": 1
-      },
-      "total": 4
+    "10078": {
+      "name": "Barrow",
+      "per_date": {},
+      "total": 0
     },
-    "10040": {
-      "name": "10040",
-      "per_date": {
-        "2026-12-24": 1,
-        "2026-12-25": 3,
-        "2026-12-26": 1,
-        "2026-12-27": 1,
-        "2026-12-28": 1
-      },
-      "total": 7
+    "10087": {
+      "name": "Bicester",
+      "per_date": {},
+      "total": 0
     },
     "10019": {
-      "name": "10019",
+      "name": "Bristol Longwell Green (Aspects Leisure Park)",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 4
+    },
+    "10099": {
+      "name": "Basildon",
       "per_date": {
         "2026-12-24": 1,
         "2026-12-26": 1,
@@ -111,7 +104,7 @@
       "total": 4
     },
     "10093": {
-      "name": "10093",
+      "name": "Bromley",
       "per_date": {
         "2026-12-24": 1,
         "2026-12-26": 1,
@@ -121,7 +114,7 @@
       "total": 4
     },
     "10029": {
-      "name": "10029",
+      "name": "Basingstoke Festival Place",
       "per_date": {
         "2026-12-24": 1,
         "2026-12-26": 1,
@@ -129,11 +122,622 @@
         "2026-12-28": 1
       },
       "total": 4
+    },
+    "10015": {
+      "name": "Birmingham (Star City)",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-25": 4,
+        "2026-12-26": 3,
+        "2026-12-27": 3,
+        "2026-12-28": 3
+      },
+      "total": 14
+    },
+    "10073": {
+      "name": "Bury The Rock",
+      "per_date": {},
+      "total": 0
+    },
+    "10018": {
+      "name": "Bristol Cribbs Causeway (The Venue)",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 4
+    },
+    "10068": {
+      "name": "Camberley",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 4
+    },
+    "10056": {
+      "name": "Carlisle",
+      "per_date": {},
+      "total": 0
+    },
+    "10075": {
+      "name": "Carmarthen",
+      "per_date": {},
+      "total": 0
+    },
+    "10034": {
+      "name": "Cheshire Oaks",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-28": 1
+      },
+      "total": 2
+    },
+    "10092": {
+      "name": "Bedford",
+      "per_date": {},
+      "total": 0
+    },
+    "20002": {
+      "name": "Castleford",
+      "per_date": {},
+      "total": 0
+    },
+    "10060": {
+      "name": "Cleveleys",
+      "per_date": {},
+      "total": 0
+    },
+    "20004": {
+      "name": "Colchester",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 4
+    },
+    "10067": {
+      "name": "Cwmbran",
+      "per_date": {},
+      "total": 0
+    },
+    "10025": {
+      "name": "Croydon Purley Way",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-25": 3,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 7
+    },
+    "10040": {
+      "name": "Bolton",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-25": 3,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 7
+    },
+    "10085": {
+      "name": "Cramlington",
+      "per_date": {},
+      "total": 0
+    },
+    "10090": {
+      "name": "Darlington",
+      "per_date": {},
+      "total": 0
+    },
+    "10044": {
+      "name": "Dagenham",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 4
+    },
+    "10041": {
+      "name": "Doncaster",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 4
+    },
+    "10011": {
+      "name": "Dublin (Liffey Valley Shopping Centre)",
+      "per_date": {
+        "2026-12-24": 3,
+        "2026-12-26": 2,
+        "2026-12-27": 2,
+        "2026-12-28": 3
+      },
+      "total": 10
+    },
+    "10010": {
+      "name": "Edinburgh (Ocean Terminal)",
+      "per_date": {},
+      "total": 0
+    },
+    "10096": {
+      "name": "Eltham",
+      "per_date": {},
+      "total": 0
+    },
+    "10038": {
+      "name": "Edinburgh (The Omni Shopping Centre)",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 4
+    },
+    "10089": {
+      "name": "Farnborough",
+      "per_date": {},
+      "total": 0
+    },
+    "10059": {
+      "name": "Exeter",
+      "per_date": {},
+      "total": 0
+    },
+    "10086": {
+      "name": "Glasgow (Glasgow Fort Shopping Centre)",
+      "per_date": {
+        "2026-12-25": 3
+      },
+      "total": 3
+    },
+    "10097": {
+      "name": "Glasgow (St Enoch Shopping Centre)",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 4
+    },
+    "10069": {
+      "name": "Eastleigh",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 4
+    },
+    "10076": {
+      "name": "Halifax",
+      "per_date": {},
+      "total": 0
+    },
+    "10003": {
+      "name": "Hamilton",
+      "per_date": {},
+      "total": 0
+    },
+    "10006": {
+      "name": "Harrow",
+      "per_date": {
+        "2026-12-24": 2,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 5
+    },
+    "10035": {
+      "name": "Hartlepool",
+      "per_date": {},
+      "total": 0
+    },
+    "10049": {
+      "name": "Inverness",
+      "per_date": {},
+      "total": 0
+    },
+    "10065": {
+      "name": "Hull",
+      "per_date": {},
+      "total": 0
+    },
+    "10088": {
+      "name": "Gateshead",
+      "per_date": {},
+      "total": 0
+    },
+    "10061": {
+      "name": "Lancaster",
+      "per_date": {},
+      "total": 0
+    },
+    "10079": {
+      "name": "Leamington Spa",
+      "per_date": {},
+      "total": 0
+    },
+    "10037": {
+      "name": "Leeds (Cardigan Fields Leisure Park)",
+      "per_date": {
+        "2026-12-25": 3
+      },
+      "total": 3
+    },
+    "10095": {
+      "name": "Limerick",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 4
+    },
+    "10001": {
+      "name": "Livingston",
+      "per_date": {},
+      "total": 0
+    },
+    "10012": {
+      "name": "Leeds (The Light Shopping Centre)",
+      "per_date": {
+        "2026-12-24": 1
+      },
+      "total": 1
+    },
+    "10026": {
+      "name": "Leicester (Meridian Leisure Park)",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-25": 3,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 7
+    },
+    "10031": {
+      "name": "London - Finchley Road (02 Centre)",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 4
+    },
+    "10022": {
+      "name": "London - North Finchley (Great Northern Leisure Park)",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-25": 3,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 7
+    },
+    "10046": {
+      "name": "London - Fulham Broadway",
+      "per_date": {},
+      "total": 0
+    },
+    "10032": {
+      "name": "London - Islington (Angel Central)",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 4
+    },
+    "10080": {
+      "name": "London - Piccadilly Circus",
+      "per_date": {},
+      "total": 0
+    },
+    "10072": {
+      "name": "London - Westfield (Shepherd's Bush)",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-25": 3,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 7
+    },
+    "10030": {
+      "name": "London - West End (Leicester Square)",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-25": 3,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 7
+    },
+    "10055": {
+      "name": "Birkenhead",
+      "per_date": {},
+      "total": 0
+    },
+    "10074": {
+      "name": "London - Westfield Stratford",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-25": 4,
+        "2026-12-26": 2,
+        "2026-12-27": 2,
+        "2026-12-28": 2
+      },
+      "total": 11
+    },
+    "10066": {
+      "name": "Merthyr Tydfil",
+      "per_date": {},
+      "total": 0
+    },
+    "10057": {
+      "name": "Manchester Quayside (Media City UK)",
+      "per_date": {},
+      "total": 0
+    },
+    "10070": {
+      "name": "Newbury",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 4
+    },
+    "10091": {
+      "name": "Manchester (The Printworks)",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-25": 3,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 7
+    },
+    "10005": {
+      "name": "Northampton",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 4
+    },
+    "10008": {
+      "name": "Oxford",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 4
+    },
+    "10014": {
+      "name": "Norwich",
+      "per_date": {},
+      "total": 0
+    },
+    "10053": {
+      "name": "Newcastle Under Lyme",
+      "per_date": {},
+      "total": 0
+    },
+    "20000": {
+      "name": "Poole",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 4
+    },
+    "20003": {
+      "name": "Nottingham",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 4
+    },
+    "10027": {
+      "name": "Plymouth",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 4
+    },
+    "10081": {
+      "name": "Redditch",
+      "per_date": {},
+      "total": 0
+    },
+    "10050": {
+      "name": "Scunthorpe",
+      "per_date": {},
+      "total": 0
+    },
+    "10043": {
+      "name": "Preston",
+      "per_date": {},
+      "total": 0
+    },
+    "10020": {
+      "name": "Reading",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-25": 3,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 7
+    },
+    "10013": {
+      "name": "Romford",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-25": 3,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 7
+    },
+    "10021": {
+      "name": "Portsmouth (Gunwharf Quays)",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 4
+    },
+    "10024": {
+      "name": "Staines",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 4
+    },
+    "10083": {
+      "name": "Stroud",
+      "per_date": {},
+      "total": 0
+    },
+    "10063": {
+      "name": "Thanet (Westwood Cross)",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 4
+    },
+    "10098": {
+      "name": "Swindon",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 4
+    },
+    "10042": {
+      "name": "Sheffield (Meadowhall)",
+      "per_date": {},
+      "total": 0
+    },
+    "10058": {
+      "name": "Swansea",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 4
+    },
+    "10004": {
+      "name": "Southport",
+      "per_date": {},
+      "total": 0
+    },
+    "10045": {
+      "name": "Thurrock (Lakeside)",
+      "per_date": {},
+      "total": 0
+    },
+    "10023": {
+      "name": "Watford",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-25": 3
+      },
+      "total": 4
+    },
+    "10084": {
+      "name": "Torbay",
+      "per_date": {},
+      "total": 0
+    },
+    "10064": {
+      "name": "Stirling",
+      "per_date": {},
+      "total": 0
+    },
+    "10071": {
+      "name": "Wood Green",
+      "per_date": {
+        "2026-12-24": 1
+      },
+      "total": 1
+    },
+    "10048": {
+      "name": "York",
+      "per_date": {
+        "2026-12-24": 1,
+        "2026-12-26": 1,
+        "2026-12-27": 1,
+        "2026-12-28": 1
+      },
+      "total": 4
+    },
+    "10017": {
+      "name": "Worcester",
+      "per_date": {},
+      "total": 0
     }
   },
-  "sessions_total": 45,
-  "seats_fetched": 45,
-  "seats_failed": 0,
-  "elapsed_seconds": 18.5,
-  "generated_at": "2026-12-07T10:24:53Z"
+  "sessions_total": 229,
+  "seats_fetched": 228,
+  "seats_failed": 1,
+  "cinemas_count": 91,
+  "elapsed_seconds": 41.7,
+  "generated_at": "2026-12-07T10:43:04Z"
 }
