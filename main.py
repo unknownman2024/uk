@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Merged Cineworld + Vue UK scraper.
+Merged Cineworld + Vue + Showcase UK scraper.
 
 Modes:
   --mode full      : end-to-end single-process run (discover → scan → enrich → output)
@@ -50,6 +50,23 @@ FLICKS_GENRE = f"{FLICKS_BASE}/genre/bollywood-indian-cinema/"
 VUE_API = "https://www.myvue.com/api/microservice"
 CINEWORLD_WEB_BASE = "https://web.cineworld.co.uk"
 CINEWORLD_API_BASE = "https://digital-api.cineworld.co.uk"
+
+# ══ SHOWCASE ───────────────────────────────────────────────────────────────
+# Showcase UK booking URLs land on www.showcasecinemas.co.uk and finish with a
+# numeric sessionId. We stay deliberately permissive so redirects / query
+# variants still resolve.
+SHOWCASE_WEB_BASE = "https://www.showcasecinemas.co.uk"
+SHOWCASE_API_BASE = "https://www.showcasecinemas.co.uk/api"
+SHOWCASE_HEADERS = {
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "en-GB,en;q=0.9",
+    "Origin": SHOWCASE_WEB_BASE,
+    "Referer": f"{SHOWCASE_WEB_BASE}/",
+    "sec-ch-ua-mobile": "?0",
+    "sec-ch-ua-platform": '"Windows"',
+}
+SHOWCASE_ENRICH_WORKERS = 8
+
 FLARESOLVERR = os.environ.get("FLARESOLVERR_URL", "http://localhost:8191/v1")
 
 FLICKS_WORKERS = 15
@@ -73,6 +90,14 @@ VUE_ENRICH_WORKERS = 8
 
 VUE_SESSION_PAT = re.compile(r"/book-tickets/summary/(\d+)/(HO\d+)/(\d+)")
 CINEWORLD_SESSION_PAT = re.compile(r"/order/showtimes/(\d+-\d+)/")
+# ══ SHOWCASE ──────────────────────────────────────────────────────────────
+# Anything under showcasecinemas.co.uk that ends with a long numeric token is
+# treated as the session id. Long-number floor (≥5 digits) avoids false hits
+# on e.g. "/book-tickets/london/1234-film".
+SHOWCASE_HOST_PAT = re.compile(r"showcasecinemas\.co\.uk", re.I)
+SHOWCASE_SESSION_PAT = re.compile(
+    r"showcasecinemas\.co\.uk/[^\s?#]*?[/=](\d{5,})(?:[/?#]|$)", re.I
+)
 
 NON_MOVIE_SLUGS = {"coming-soon", "in-cinemas", "now-showing",
                    "streaming", "popular", "top-rated"}
@@ -133,6 +158,7 @@ FLICKS_COOKIES: Dict[str, str] = {}
 FLICKS_UA: str = USER_AGENT
 VUE_SESSION = None
 CW_GUEST_TOKEN = ""
+SHOWCASE_SESSION = None
 
 # ─── Watchdog ───────────────────────────────────────────────────────────
 _WATCHDOG_STOP = threading.Event()
@@ -475,6 +501,24 @@ def bootstrap_vue():
     print(f"  ✓ {len(sol.get('cookies', []))} cookies")
 
 
+# ══ SHOWCASE bootstrap ════════════════════════════════════════════════════
+def bootstrap_showcase():
+    global SHOWCASE_SESSION
+    print("\n▸ bootstrapping Showcase via FlareSolverr …")
+    sol = fs_solve(f"{SHOWCASE_WEB_BASE}/")
+    SHOWCASE_SESSION = cffi_requests.Session(impersonate="chrome124")
+    for c in sol.get("cookies", []):
+        SHOWCASE_SESSION.cookies.set(
+            c["name"], c["value"],
+            domain=c.get("domain", ".showcasecinemas.co.uk"),
+            path=c.get("path", "/"),
+        )
+    ua = sol.get("userAgent")
+    if ua:
+        SHOWCASE_SESSION.headers["User-Agent"] = ua
+    print(f"  ✓ {len(sol.get('cookies', []))} cookies")
+
+
 # ─── Sessions HTML parser ───────────────────────────────────────────────
 class SessionsHTMLParser(HTMLParser):
     def __init__(self):
@@ -642,6 +686,7 @@ def scan_all_movies(movies):
     movie_data = {
         m["slug"]: {"slug": m["slug"], "title": m["title"],
                     "cineworld_sessions": {}, "vue_sessions": {},
+                    "showcase_sessions": {},          # ══ SHOWCASE
                     "regions_found": set()}
         for m in movies
     }
@@ -667,6 +712,7 @@ def scan_all_movies(movies):
                 for cinema in cinemas:
                     for sess in cinema.get("sessions", []):
                         url = sess.get("booking_url", "")
+
                         cw = CINEWORLD_SESSION_PAT.search(url)
                         if cw:
                             movie_data[movie["slug"]]["cineworld_sessions"][cw.group(1)] = {
@@ -677,6 +723,7 @@ def scan_all_movies(movies):
                                 "region": region,
                             }
                             continue
+
                         vue = VUE_SESSION_PAT.search(url)
                         if vue:
                             cid, fid, sid = vue.groups()
@@ -688,6 +735,23 @@ def scan_all_movies(movies):
                                 "formats": sess.get("formats", []),
                                 "region": region,
                             }
+                            continue
+
+                        # ══ SHOWCASE ═══════════════════════════════════════
+                        if SHOWCASE_HOST_PAT.search(url):
+                            sh = SHOWCASE_SESSION_PAT.search(url)
+                            if sh:
+                                sid = sh.group(1)
+                                movie_data[movie["slug"]]["showcase_sessions"][sid] = {
+                                    "cinema": cinema.get("name", ""),
+                                    "time_24h": sess.get("time_24h") or "",
+                                    "time_display": sess.get("time_display") or "",
+                                    "formats": sess.get("formats", []),
+                                    "region": region,
+                                    "booking_url": url,
+                                }
+                            continue
+
             if done % 50 == 0:
                 print(f"  … {done}/{total_tasks} "
                       f"(empty={empty}, {_PROXY_POOL.summary()})")
@@ -698,11 +762,12 @@ def scan_all_movies(movies):
         data = movie_data[movie["slug"]]
         cw_count = len(data["cineworld_sessions"])
         vue_count = len(data["vue_sessions"])
+        sh_count = len(data["showcase_sessions"])
         regions = len(data["regions_found"])
-        if cw_count or vue_count:
+        if cw_count or vue_count or sh_count:
             result.append(data)
             print(f"  ✓ {movie['title'][:40]:<40s}  CW={cw_count:>3d}  VUE={vue_count:>3d}  "
-                  f"({regions} region(s))")
+                  f"SH={sh_count:>3d}  ({regions} region(s))")
         else:
             print(f"  · {movie['title'][:40]:<40s}  (no sessions on {TARGET_DATE})")
     return result
@@ -833,7 +898,6 @@ def enrich_cineworld_three_phase(movies_data):
         time.sleep(wait)
 
     # ── PHASE 2 ────────────────────────────────────────────────────
-    # Rate-limit is IP-keyed, not token-keyed — do NOT refresh token on 429.
     print(f"  [phase 2] slow retry: {len(phase1_failed)} show(s), "
           f"circuit-breaker after {CW_429_STREAK_LIMIT} consecutive 429s")
     _update_watchdog(label="cw-phase2", done=0, total=len(phase1_failed))
@@ -1006,6 +1070,118 @@ def enrich_vue_parallel(movies_data):
                     print(f"  ✗ Vue {futures[fut][1]}: {exc}")
 
 
+# ══ SHOWCASE enrichment ══════════════════════════════════════════════════
+def showcase_api_get(path):
+    r = SHOWCASE_SESSION.get(f"{SHOWCASE_API_BASE}{path}",
+                             headers=SHOWCASE_HEADERS, timeout=20)
+    r.raise_for_status()
+    return r.json()
+
+
+def parse_showcase_seat_totals(data: Dict[str, Any]) -> Tuple[int, int]:
+    """Parse a Showcase seat-plan payload into (total, sold).
+
+    Showcase has cycled through a few JSON shapes over the years so we try
+    the common ones (Vue-style `seatRows`/`columns`, generic
+    `rows`/`seats`, and flat `seats` lists).
+    """
+    total = sold = 0
+
+    def _bump(state_str: Optional[str]):
+        nonlocal total, sold
+        if not state_str:
+            return
+        s = state_str.lower()
+        if s in ("empty", "gap", "aisle", "unavailable", "blocked", "no-seat"):
+            return
+        total += 1
+        if s in ("sold", "occupied", "taken", "booked"):
+            sold += 1
+
+    rows = data.get("seatRows") or data.get("rows") or data.get("seatRowsDto") or []
+    if isinstance(rows, list) and rows:
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            cols = row.get("columns") or row.get("seats") or row.get("cells") or []
+            for col in cols or []:
+                if not isinstance(col, dict):
+                    continue
+                st = col.get("seatStatus")
+                if isinstance(st, int):
+                    if st == 3:
+                        continue
+                    total += 1
+                    if st == 1:
+                        sold += 1
+                else:
+                    _bump(col.get("seatStatus") or col.get("status")
+                          or col.get("state") or col.get("availability"))
+        return total, sold
+
+    flat = data.get("seats") or data.get("seatList") or []
+    if isinstance(flat, list):
+        for s in flat:
+            if not isinstance(s, dict):
+                continue
+            _bump(s.get("status") or s.get("state") or s.get("seatStatus"))
+
+    return total, sold
+
+
+def fetch_showcase_seat_stats(sid: str) -> Dict[str, int]:
+    """Fetch one Showcase session's seat availability.
+
+    Endpoint is `/api/sessions/{sid}/seats` — if Showcase ships a different
+    path in future, change this single line.
+    """
+    data = showcase_api_get(f"/sessions/{sid}/seats")
+    body = data.get("result") if isinstance(data.get("result"), dict) else data
+    total, sold = parse_showcase_seat_totals(body or {})
+    return {"sold": sold, "total": total}
+
+
+def enrich_showcase_parallel(movies_data):
+    tasks: List[Tuple[Dict[str, Any], str]] = []
+    seen: Set[str] = set()
+    for info in movies_data:
+        for sid in info.get("showcase_sessions", {}):
+            if sid in seen:
+                continue
+            seen.add(sid)
+            tasks.append((info, sid))
+    if not tasks:
+        print("  · no Showcase sessions to enrich")
+        return
+
+    print(f"  ▸ Showcase enrichment: {len(tasks)} session(s)")
+    done = failed = 0
+    _update_watchdog(label="showcase-enrich", done=0, total=len(tasks))
+
+    def do_one(info, sid):
+        stats = fetch_showcase_seat_stats(sid)
+        entry = info["showcase_sessions"][sid]
+        entry["seats"] = stats
+        entry["cinema_sc"] = entry.get("cinema", "")
+        entry["time_sc"] = entry.get("time_24h", "")
+        entry["formats_sc"] = entry.get("formats", [])
+
+    with ThreadPoolExecutor(max_workers=SHOWCASE_ENRICH_WORKERS) as pool:
+        futures = {pool.submit(do_one, info, sid): (info, sid)
+                   for info, sid in tasks}
+        for fut in as_completed(futures):
+            done += 1
+            _update_watchdog(done=done)
+            try:
+                fut.result()
+            except Exception as exc:
+                failed += 1
+                if failed <= 5:
+                    print(f"  ✗ Showcase {futures[fut][1]}: {exc}")
+
+    print(f"  ✓ Showcase: {done - failed}/{done} session(s) enriched")
+
+
 # ─── Summary + merge helpers ────────────────────────────────────────────
 def _recompute_chain(showtimes: List[Dict[str, Any]]) -> Dict[str, Any]:
     tickets = sum((s.get("seats") or {}).get("sold", 0) for s in showtimes)
@@ -1029,24 +1205,22 @@ def _recompute_chain(showtimes: List[Dict[str, Any]]) -> Dict[str, Any]:
     }
 
 
-def _combine_chain_totals(vue: Dict[str, Any], cw: Dict[str, Any]) -> Dict[str, Any]:
-    shows = vue.get("shows", 0) + cw.get("shows", 0)
-    tickets = vue.get("tickets", 0) + cw.get("tickets", 0)
-    capacity = vue.get("capacity", 0) + cw.get("capacity", 0)
-    gross = vue.get("gross", 0.0) + cw.get("gross", 0.0)
+def _combine_chain_totals(*chains: Dict[str, Any]) -> Dict[str, Any]:
+    """Variadic — works with 2 or 3 (or more) chain dicts."""
+    shows = sum(c.get("shows", 0) for c in chains)
+    tickets = sum(c.get("tickets", 0) for c in chains)
+    capacity = sum(c.get("capacity", 0) for c in chains)
+    gross = sum(c.get("gross", 0.0) for c in chains)
     atp = gross / tickets if tickets > 0 else 0.0
-    vb = vue.get("source_breakdown") or {}
-    cb = cw.get("source_breakdown") or {}
+    fresh = sum((c.get("source_breakdown") or {}).get("fresh", 0) for c in chains)
+    adv = sum((c.get("source_breakdown") or {}).get("advance_only", 0) for c in chains)
     return {
         "shows": shows,
         "tickets": tickets,
         "capacity": capacity,
         "gross": round(gross, 2),
         "atp": round(atp, 2),
-        "source_breakdown": {
-            "fresh": (vb.get("fresh") or 0) + (cb.get("fresh") or 0),
-            "advance_only": (vb.get("advance_only") or 0) + (cb.get("advance_only") or 0),
-        },
+        "source_breakdown": {"fresh": fresh, "advance_only": adv},
     }
 
 
@@ -1097,17 +1271,20 @@ def merge_movie_dicts(adv_movies: Dict[str, Any],
             continue
         v = _merge_chain(adv.get("vue", {}), fresh.get("vue", {}))
         c = _merge_chain(adv.get("cineworld", {}), fresh.get("cineworld", {}))
+        s = _merge_chain(adv.get("showcase", {}), fresh.get("showcase", {}))
         merged[title] = {
             "slug": fresh.get("slug") or adv.get("slug"),
             "title": fresh.get("title") or adv.get("title"),
             "vue": v,
             "cineworld": c,
-            "combined": _combine_chain_totals(v, c),
+            "showcase": s,
+            "combined": _combine_chain_totals(v, c, s),
         }
     return merged
 
 
 def compute_summary(movie_info):
+    # ── Vue ────────────────────────────────────────────────────────────
     vue_showtimes = []
     for sid, info in sorted(movie_info["vue_sessions"].items(),
                             key=lambda x: (x[1].get("cinema", ""),
@@ -1130,7 +1307,10 @@ def compute_summary(movie_info):
 
     vue_atp = vue["atp"]
     cw_atp = (vue_atp * 1.20) if vue_atp > 0 else 8.0
+    # ══ SHOWCASE price heuristic: sits between Vue and Cineworld in UK
+    sh_atp = (vue_atp * 1.10) if vue_atp > 0 else 7.50
 
+    # ── Cineworld ──────────────────────────────────────────────────────
     cw_showtimes = []
     for sid, info in sorted(movie_info["cineworld_sessions"].items(),
                             key=lambda x: (x[1].get("cinema", ""),
@@ -1149,13 +1329,33 @@ def compute_summary(movie_info):
         })
     cw = _recompute_chain(cw_showtimes)
 
-    combined = _combine_chain_totals(vue, cw)
+    # ── Showcase ───────────────────────────────────────────────────────
+    sh_showtimes = []
+    for sid, info in sorted(movie_info.get("showcase_sessions", {}).items(),
+                            key=lambda x: (x[1].get("cinema", ""),
+                                           x[1].get("time_24h", ""))):
+        seat = info.get("seats")
+        if not seat or seat["total"] == 0:
+            continue
+        sh_showtimes.append({
+            "cinema": info.get("cinema_sc") or info.get("cinema", ""),
+            "time": info.get("time_sc") or info.get("time_24h", ""),
+            "formats": info.get("formats_sc") or info.get("formats", []),
+            "session_id": sid,
+            "seats": seat,
+            "estimated_price": round(sh_atp, 2),
+            "source": "fresh",
+        })
+    showcase = _recompute_chain(sh_showtimes)
+
+    combined = _combine_chain_totals(vue, cw, showcase)
 
     return {
         "slug": movie_info["slug"],
         "title": movie_info["title"],
         "vue": vue,
         "cineworld": cw,
+        "showcase": showcase,               # ══ SHOWCASE
         "combined": combined,
     }
 
@@ -1182,7 +1382,7 @@ def run_discovery_only(args):
         print(f"▸ Filtered to {len(movies)} movie(s) matching '{args.match}'")
 
     payload = {
-        "schema_version": 2,
+        "schema_version": 3,
         "target_date": TARGET_DATE,
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "match": args.match,
@@ -1223,7 +1423,7 @@ def run_shard(args):
         print(f"▸ Shard {args.shard}/{args.total_shards}: no movie assigned "
               f"(only {len(movies)} discovered)")
         Path(out_path).write_text(json.dumps({
-            "schema_version": 2,
+            "schema_version": 3,
             "target_date": TARGET_DATE,
             "shard": args.shard,
             "total_shards": args.total_shards,
@@ -1253,10 +1453,15 @@ def run_shard(args):
             enrich_vue_parallel(movies_data)
         except Exception as exc:
             print(f"  ⚠ Vue enrichment failed: {exc}")
+        try:                                             # ══ SHOWCASE
+            bootstrap_showcase()
+            enrich_showcase_parallel(movies_data)
+        except Exception as exc:
+            print(f"  ⚠ Showcase enrichment failed: {exc}")
         summaries = [compute_summary(info) for info in movies_data]
 
     payload = {
-        "schema_version": 2,
+        "schema_version": 3,
         "target_date": TARGET_DATE,
         "shard": args.shard,
         "total_shards": args.total_shards,
@@ -1322,11 +1527,11 @@ def run_combine(args):
     out_path = out_dir / fname
 
     payload = {
-        "schema_version": 2,
+        "schema_version": 3,
         "target_date": TARGET_DATE,
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "mode": args.mode_label,
-        "cinema_chains": ["Cineworld", "Vue"],
+        "cinema_chains": ["Cineworld", "Vue", "Showcase"],   # ══ SHOWCASE
         "top_n_movies": TOP_N_MOVIES,
         "data_sources": {
             "fresh_shards": len(paths),
@@ -1348,33 +1553,38 @@ def run_combine(args):
             dates = {}
     dates[TARGET_DATE] = {"date": TARGET_DATE, "file": fname, "mode": args.mode_label}
     index_path.write_text(json.dumps({
-        "schema_version": 2,
+        "schema_version": 3,
         "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "cinema_chains": ["Cineworld", "Vue"],
+        "cinema_chains": ["Cineworld", "Vue", "Showcase"],   # ══ SHOWCASE
         "dates": sorted(dates.values(), key=lambda d: d["date"]),
     }, indent=2))
     print(f"  → {index_path} updated")
 
     if all_movies:
-        print("\n" + "═" * 108)
+        print("\n" + "═" * 118)
         print(f"  {args.mode_label.upper()} — {TARGET_DATE}")
-        print("═" * 108)
-        print(f"  {'Movie':<32s} | {'CW Sh':>5s} {'CW Tix':>6s} | "
-              f"{'VUE Sh':>6s} {'VUE Tix':>7s} | {'Tot Tix':>7s} {'Gross':>11s}")
-        print("  " + "─" * 104)
-        for title in sorted(all_movies, key=lambda t: -all_movies[t]["combined"]["tickets"]):
+        print("═" * 118)
+        print(f"  {'Movie':<28s} | {'CW':>3s} {'Tix':>5s} | "
+              f"{'VUE':>3s} {'Tix':>6s} | {'SH':>3s} {'Tix':>5s} | "
+              f"{'Tot':>5s} {'Gross':>11s}")
+        print("  " + "─" * 114)
+        for title in sorted(all_movies,
+                            key=lambda t: -all_movies[t]["combined"]["tickets"]):
             s = all_movies[title]
-            cw, vue, cb = s["cineworld"], s["vue"], s["combined"]
-            print(f"  {title[:32]:<32s} | {cw['shows']:>5d} {cw['tickets']:>6d} | "
-                  f"{vue['shows']:>6d} {vue['tickets']:>7d} | "
-                  f"{cb['tickets']:>7d} £{cb['gross']:>10,.0f}")
-        print("═" * 108)
+            cw, vue = s["cineworld"], s["vue"]
+            sh = s.get("showcase") or {"shows": 0, "tickets": 0}
+            cb = s["combined"]
+            print(f"  {title[:28]:<28s} | {cw['shows']:>3d} {cw['tickets']:>5d} | "
+                  f"{vue['shows']:>3d} {vue['tickets']:>6d} | "
+                  f"{sh['shows']:>3d} {sh['tickets']:>5d} | "
+                  f"{cb['tickets']:>5d} £{cb['gross']:>10,.0f}")
+        print("═" * 118)
     return 0
 
 
 def run_full(args):
     global CW_GUEST_TOKEN
-    print(f"▸ Merged Cineworld+Vue — {TARGET_DATE}")
+    print(f"▸ Merged Cineworld+Vue+Showcase — {TARGET_DATE}")
     t_start = time.time()
     _start_watchdog()
 
@@ -1402,17 +1612,24 @@ def run_full(args):
     print(f"\n▸ Vue enrichment …")
     enrich_vue_parallel(movies_data)
 
+    try:                                                 # ══ SHOWCASE
+        bootstrap_showcase()
+        print(f"\n▸ Showcase enrichment …")
+        enrich_showcase_parallel(movies_data)
+    except Exception as exc:
+        print(f"  ⚠ Showcase enrichment failed: {exc}")
+
     summaries = [compute_summary(info) for info in movies_data]
 
     out_dir = Path(args.output)
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / date_to_filename(TARGET_DATE)
     payload = {
-        "schema_version": 2,
+        "schema_version": 3,
         "target_date": TARGET_DATE,
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "mode": "full",
-        "cinema_chains": ["Cineworld", "Vue"],
+        "cinema_chains": ["Cineworld", "Vue", "Showcase"],   # ══ SHOWCASE
         "top_n_movies": TOP_N_MOVIES,
         "movies": {s["title"]: s for s in summaries},
     }
@@ -1425,7 +1642,7 @@ def run_full(args):
 
 # ─── Entry ─────────────────────────────────────────────────────────────
 def main():
-    parser = argparse.ArgumentParser(description="Cineworld+Vue sharded scraper")
+    parser = argparse.ArgumentParser(description="Cineworld+Vue+Showcase sharded scraper")
     parser.add_argument("--mode", choices=["full", "discover", "shard", "combine"],
                         default="full")
     parser.add_argument("--shard", type=int, default=0)
