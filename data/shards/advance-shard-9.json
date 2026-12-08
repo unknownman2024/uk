@@ -3,7 +3,7 @@
   "target_date": "2026-12-09",
   "shard": 9,
   "total_shards": 10,
-  "generated_at": "2026-12-08T13:03:17Z",
+  "generated_at": "2026-12-08T13:11:34Z",
   "movies": {
     "Yeh Prem Mol Liya": {
       "slug": "yeh-prem-mol-liya",
@@ -269,13 +269,13 @@
         ]
       },
       "cineworld": {
-        "shows": 14,
-        "tickets": 35,
-        "capacity": 1864,
+        "shows": 11,
+        "tickets": 22,
+        "capacity": 1629,
         "atp": 8.81,
-        "gross": 308.35,
+        "gross": 193.82,
         "source_breakdown": {
-          "fresh": 14,
+          "fresh": 11,
           "advance_only": 0
         },
         "showtimes": [
@@ -410,51 +410,6 @@
             "source": "fresh"
           },
           {
-            "cinema": "Cineworld South Ruislip",
-            "time": "11:15",
-            "formats": [
-              "Hindi",
-              "Laser"
-            ],
-            "showtime_id": "106-140150",
-            "seats": {
-              "sold": 5,
-              "total": 49
-            },
-            "estimated_price": 8.81,
-            "source": "fresh"
-          },
-          {
-            "cinema": "Cineworld South Ruislip",
-            "time": "15:10",
-            "formats": [
-              "Hindi",
-              "Laser"
-            ],
-            "showtime_id": "106-140151",
-            "seats": {
-              "sold": 2,
-              "total": 49
-            },
-            "estimated_price": 8.81,
-            "source": "fresh"
-          },
-          {
-            "cinema": "Cineworld South Ruislip",
-            "time": "19:10",
-            "formats": [
-              "Hindi",
-              "Laser"
-            ],
-            "showtime_id": "106-140100",
-            "seats": {
-              "sold": 6,
-              "total": 137
-            },
-            "estimated_price": 8.81,
-            "source": "fresh"
-          },
-          {
             "cinema": "Cineworld Wembley",
             "time": "16:30",
             "formats": [
@@ -498,13 +453,13 @@
         "showtimes": []
       },
       "combined": {
-        "shows": 30,
-        "tickets": 74,
-        "capacity": 4206,
-        "gross": 594.46,
-        "atp": 8.03,
+        "shows": 27,
+        "tickets": 61,
+        "capacity": 3971,
+        "gross": 479.93,
+        "atp": 7.87,
         "source_breakdown": {
-          "fresh": 30,
+          "fresh": 27,
           "advance_only": 0
         }
       }
