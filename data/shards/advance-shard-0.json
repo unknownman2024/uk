@@ -1,9 +1,9 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "target_date": "2026-12-09",
   "shard": 0,
   "total_shards": 10,
-  "generated_at": "2026-12-08T06:03:36Z",
+  "generated_at": "2026-12-08T13:04:40Z",
   "movies": {
     "Train 2026": {
       "slug": "train-2026",
@@ -21,13 +21,13 @@
         "showtimes": []
       },
       "cineworld": {
-        "shows": 32,
-        "tickets": 41,
-        "capacity": 7927,
+        "shows": 31,
+        "tickets": 45,
+        "capacity": 7689,
         "atp": 8.0,
-        "gross": 328.0,
+        "gross": 360.0,
         "source_breakdown": {
-          "fresh": 32,
+          "fresh": 31,
           "advance_only": 0
         },
         "showtimes": [
@@ -343,7 +343,7 @@
             ],
             "showtime_id": "105-201298",
             "seats": {
-              "sold": 4,
+              "sold": 8,
               "total": 201
             },
             "estimated_price": 8.0,
@@ -360,21 +360,6 @@
             "seats": {
               "sold": 0,
               "total": 137
-            },
-            "estimated_price": 8.0,
-            "source": "fresh"
-          },
-          {
-            "cinema": "Cineworld South Ruislip",
-            "time": "14:15",
-            "formats": [
-              "Laser",
-              "Tamil"
-            ],
-            "showtime_id": "106-140233",
-            "seats": {
-              "sold": 0,
-              "total": 238
             },
             "estimated_price": 8.0,
             "source": "fresh"
@@ -495,14 +480,26 @@
           }
         ]
       },
+      "showcase": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
       "combined": {
-        "shows": 32,
-        "tickets": 41,
-        "capacity": 7927,
-        "gross": 328.0,
+        "shows": 31,
+        "tickets": 45,
+        "capacity": 7689,
+        "gross": 360.0,
         "atp": 8.0,
         "source_breakdown": {
-          "fresh": 32,
+          "fresh": 31,
           "advance_only": 0
         }
       }
