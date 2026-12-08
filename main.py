@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """
-Merged Cineworld + Vue UK — Top 5 Indian movies on 2026-12-07
+Merged Cineworld + Vue UK — Top 2 Indian movies for 2026-12-08
 
-Simplified:
-  • Genre page → top 5 movie slugs (no precheck)
-  • Scan all 73 regions × 5 movies = ~365 requests
-  • Proxy pool with failure threshold 8 + auto-reset
-  • FlareSolverr fallback per request if proxies die
+Fix for 400 Bad Request:
+  • Removed bulk /ocapi/v1/showtimes/by-business-date fetch entirely.
+  • Cineworld seat enrichment now uses the showtime IDs already extracted
+    from Flicks' session URLs — one call per showtime, no bulk query.
+  • This sidesteps the "business date not yet available" / oversized batch problem.
+
+Config:
+  TOP_N_MOVIES = 2  (change to taste)
 """
 
 import json
@@ -500,7 +503,7 @@ class SessionsHTMLParser(HTMLParser):
             self._buf.append(data)
 
 
-# ─── Genre discovery — take top N in page order ────────────────────────
+# ─── Genre discovery — top N in page order ────────────────────────────
 def discover_top_movies():
     queue = [FLICKS_GENRE]
     visited: Set[str] = set()
@@ -518,7 +521,6 @@ def discover_top_movies():
             continue
         soup = BeautifulSoup(html, "html.parser")
 
-        # Walk <a> tags in document order to preserve page order
         for a in soup.select("a[href]"):
             if len(movies_ordered) >= TOP_N_MOVIES:
                 break
@@ -538,7 +540,6 @@ def discover_top_movies():
         if len(movies_ordered) >= TOP_N_MOVIES:
             break
 
-        # Only enqueue next page if we still need more
         for a in soup.select('a[href*="page="]'):
             nxt = urljoin(FLICKS_BASE, a["href"])
             if nxt not in visited and nxt not in queue:
@@ -546,7 +547,7 @@ def discover_top_movies():
                 break
         time.sleep(FLICKS_DELAY)
 
-    print(f"\n▸ Top {len(movies_ordered)} Indian movie(s) from genre page:")
+    print(f"\n▸ Top {len(movies_ordered)} Indian movie(s):")
     for i, m in enumerate(movies_ordered, 1):
         print(f"  {i}. {m['title'][:50]:<50s}  ({m['slug']})")
     return movies_ordered
@@ -648,7 +649,7 @@ def scan_all_movies(movies):
     return result
 
 
-# ─── Cineworld OCAPI ────────────────────────────────────────────────────
+# ─── Cineworld OCAPI (per‑showtime only) ──────────────────────────────
 def fetch_cineworld_guest_token():
     print("  ▸ Cineworld guest token …")
     page = f"{CINEWORLD_WEB_BASE}/order/showtimes/103-123223/seats"
@@ -679,40 +680,19 @@ def cineworld_ocapi_get(path, token):
     return r.json()
 
 
-def fetch_cineworld_metadata(token):
-    print("  ▸ Cineworld sites + showtimes …")
-    sites_resp = cineworld_ocapi_get("/ocapi/v1/sites", token)
-    sites_map = {s["id"]: s for s in sites_resp.get("sites", [])}
-    all_sites = list(sites_map.keys())
-    print(f"  · {len(all_sites)} sites")
-
-    showtimes_map, attrs_map = {}, {}
-    batches = [all_sites[i:i+10] for i in range(0, len(all_sites), 10)]
-
-    def fetch_batch(batch):
-        qs = "&".join(f"siteIds={urllib.parse.quote(x)}" for x in batch)
-        return cineworld_ocapi_get(f"/ocapi/v1/showtimes/by-business-date/{TARGET_DATE}?{qs}", token)
-
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        for resp in pool.map(fetch_batch, batches):
-            for a in resp.get("relatedData", {}).get("attributes", []):
-                lbl = a.get("shortName", {}).get("text") or a.get("name", {}).get("text") or ""
-                if a.get("id") and lbl:
-                    attrs_map[a["id"]] = lbl
-            for st in resp.get("showtimes", []):
-                showtimes_map[st["id"]] = st
-    print(f"  ✓ {len(showtimes_map)} showtimes on {TARGET_DATE}")
-    return showtimes_map, attrs_map, sites_map
-
-
-def enrich_cineworld_parallel(movies_data, showtimes_map, attrs_map, sites_map):
+def enrich_cineworld_parallel(movies_data):
+    """
+    Fetch seat availability for each showtime ID directly.
+    No bulk metadata query — avoids the 400 bad-request bug.
+    Uses Flicks' cinema name / time / formats as-is.
+    """
     tasks = []
     for info in movies_data:
         for sid in info["cineworld_sessions"]:
-            if sid in showtimes_map:
-                tasks.append((info, sid))
+            tasks.append((info, sid))
 
-    print(f"  ▸ Enriching {len(tasks)} Cineworld session(s) ({CW_ENRICH_WORKERS} workers) …")
+    print(f"  ▸ Enriching {len(tasks)} Cineworld session(s) directly "
+          f"({CW_ENRICH_WORKERS} workers) …")
     done = failed = 0
 
     def do_one(info, sid):
@@ -725,15 +705,10 @@ def enrich_cineworld_parallel(movies_data, showtimes_map, attrs_map, sites_map):
         total = int(summary.get("totalCount") or len(seats))
         entry = info["cineworld_sessions"][sid]
         entry["seats"] = {"sold": sold, "total": total}
-        st = showtimes_map[sid]
-        site = sites_map.get(st.get("siteId", ""), {})
-        site_name = site.get("name", {}).get("text", st.get("siteId", ""))
-        starts_at = st.get("schedule", {}).get("startsAt", "")
-        tm = re.search(r"T(\d{2}:\d{2})", starts_at)
-        entry["cinema_ocapi"] = site_name
-        entry["time_ocapi"] = tm.group(1) if tm else entry.get("time_24h", "")
-        fmt = [attrs_map.get(a, "") for a in st.get("attributeIds", [])]
-        entry["formats_ocapi"] = [f for f in fmt if f and f != "2D"]
+        # Keep Flicks-provided metadata as the source of truth
+        entry["cinema_ocapi"] = entry.get("cinema", "")
+        entry["time_ocapi"] = entry.get("time_24h", "")
+        entry["formats_ocapi"] = entry.get("formats", [])
 
     with ThreadPoolExecutor(max_workers=CW_ENRICH_WORKERS) as pool:
         futures = {pool.submit(do_one, info, sid): (info, sid) for info, sid in tasks}
@@ -906,17 +881,16 @@ def main():
         print("✗ no Indian movies discovered")
         return 1
 
-    # ── Session scan (all 73 regions × top N movies) ──
+    # ── Session scan (all regions × top N movies) ──
     movies_data = scan_all_movies(movies)
     if not movies_data:
         print("No movies with sessions — done")
         return 0
 
-    # ── Cineworld enrichment ──
+    # ── Cineworld enrichment (per-showtime, no bulk metadata) ──
     print(f"\n▸ Cineworld enrichment …")
     CW_GUEST_TOKEN = fetch_cineworld_guest_token()
-    cw_showtimes_map, cw_attrs_map, cw_sites_map = fetch_cineworld_metadata(CW_GUEST_TOKEN)
-    enrich_cineworld_parallel(movies_data, cw_showtimes_map, cw_attrs_map, cw_sites_map)
+    enrich_cineworld_parallel(movies_data)
 
     # ── Vue enrichment ──
     bootstrap_vue()
