@@ -1,9 +1,9 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "target_date": "2026-12-09",
   "shard": 6,
   "total_shards": 10,
-  "generated_at": "2026-12-08T06:03:45Z",
+  "generated_at": "2026-12-08T13:02:59Z",
   "movies": {
     "Cosmic Samson": {
       "slug": "cosmic-samson",
@@ -22,10 +22,10 @@
       },
       "cineworld": {
         "shows": 3,
-        "tickets": 2,
+        "tickets": 3,
         "capacity": 295,
         "atp": 8.0,
-        "gross": 16.0,
+        "gross": 24.0,
         "source_breakdown": {
           "fresh": 3,
           "advance_only": 0
@@ -39,7 +39,7 @@
             ],
             "showtime_id": "117-93058",
             "seats": {
-              "sold": 0,
+              "sold": 1,
               "total": 125
             },
             "estimated_price": 8.0,
@@ -75,11 +75,23 @@
           }
         ]
       },
+      "showcase": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
       "combined": {
         "shows": 3,
-        "tickets": 2,
+        "tickets": 3,
         "capacity": 295,
-        "gross": 16.0,
+        "gross": 24.0,
         "atp": 8.0,
         "source_breakdown": {
           "fresh": 3,
