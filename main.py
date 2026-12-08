@@ -2,15 +2,14 @@
 """
 Merged Cineworld + Vue UK — Top 5 Indian movies for 2026-12-08
 
-Fixes the 150/365 hang:
-  • Flicks HTTP now goes through curl_cffi (libcurl), which enforces a hard
-    TOTAL-REQUEST timeout (CURLOPT_TIMEOUT). requests' per-read timeout never
-    fires on slow-drip proxies, which was causing the hang.
-  • SOCKS proxies are passed as socks4:// scheme (not http://) — passing
-    SOCKS as http:// hangs the CONNECT handshake.
-  • Zero-tolerance for proxies that fail on first use — drops bad proxies
-    after 1 attempt instead of waiting for 8.
-  • Background watchdog logs every 15s: rate, ETA, pool health.
+Fixes the 158/365 stall:
+  • flicks_get now has max_total_seconds — a HARD wall-clock budget per request.
+  • skip_direct=True for session scans (direct always 429s anyway).
+  • Session scans use max_total_seconds=24, no FlareSolverr fallback, no Phase D.
+  • Genre/movie pages keep full budget + FlareSolverr fallback (critical pages only).
+  • Phase D (30-60s backoff) removed entirely — same IP, same 429, dead weight.
+  • Watchdog t0 initialised properly (no more 1796706689s elapsed).
+  • Pool timeout 12s → 8s, direct timeout 15s → 10s → faster fail-fast.
 """
 
 import json
@@ -45,17 +44,20 @@ CINEWORLD_WEB_BASE = "https://web.cineworld.co.uk"
 CINEWORLD_API_BASE = "https://digital-api.cineworld.co.uk"
 FLARESOLVERR = "http://localhost:8191/v1"
 
-# Flicks — timeouts now HARD enforced by curl_cffi (total request time)
+# Flicks — tighter timeouts
 FLICKS_WORKERS = 15
 FLICKS_MAX_PAGES = 3
 FLICKS_DELAY = 0.3
-FLICKS_MAX_PROXY_ATTEMPTS = 4     # was 10 — hard timeout makes 4 plenty
-FLICKS_PROXY_TIMEOUT = 12         # hard total timeout per proxied request
-FLICKS_DIRECT_TIMEOUT = 15
+FLICKS_MAX_PROXY_ATTEMPTS = 4
+FLICKS_PROXY_TIMEOUT = 8      # was 12 — faster fail-fast
+FLICKS_DIRECT_TIMEOUT = 10    # was 15
 FLICKS_DIRECT_RETRIES = 2
-FLICKS_LAST_RESORT_BACKOFF = 30.0
 
-# Cineworld — 3-phase cooldown/retry (unchanged)
+# Batch scan (session scan) budgets
+FLICKS_SCAN_MAX_TOTAL = 24    # hard total seconds per session-scan request
+FLICKS_PAGE_MAX_TOTAL = 180   # genre + movie pages get generous budget
+
+# Cineworld
 CW_ENRICH_WORKERS = 6
 CW_COOLDOWN_SECONDS = 20.0
 CW_SLOW_GAP_SECONDS = 3.0
@@ -65,7 +67,6 @@ VUE_ENRICH_WORKERS = 8
 
 VUE_SESSION_PAT = re.compile(r"/book-tickets/summary/(\d+)/(HO\d+)/(\d+)")
 CINEWORLD_SESSION_PAT = re.compile(r"/order/showtimes/(\d+-\d+)/")
-
 NON_MOVIE_SLUGS = {"coming-soon", "in-cinemas", "now-showing",
                    "streaming", "popular", "top-rated"}
 
@@ -129,7 +130,7 @@ CW_GUEST_TOKEN = ""
 
 # ─── Watchdog ───────────────────────────────────────────────────────────
 _WATCHDOG_STOP = threading.Event()
-_WATCHDOG_STATE = {"label": "", "done": 0, "total": 0, "t0": 0.0}
+_WATCHDOG_STATE = {"label": "", "done": 0, "total": 0, "t0": time.time()}
 
 
 def _start_watchdog():
@@ -174,14 +175,14 @@ class ProxyEntry:
     successes: int = 0
 
     def url(self) -> str:
-        """Return the correct scheme. Passing SOCKS as http:// hangs CONNECT."""
         if self.protocol == "socks":
             return f"socks4://{self.host}:{self.port}"
         return f"http://{self.host}:{self.port}"
 
 
 class UKProxyPool:
-    FAILURE_THRESHOLD = 8
+    FAILURE_THRESHOLD = 3   # was 8 — faster dead-proxy rejection
+    REFETCH_THRESHOLD = 0.4 # refetch if alive < 40% of peak
 
     def __init__(self):
         self._proxies: List[ProxyEntry] = []
@@ -189,6 +190,8 @@ class UKProxyPool:
         self._cursor = 0
         self._lock = threading.Lock()
         self._resets = 0
+        self._peak = 0
+        self._refetching = False
 
     def _parse_ip_port(self, line):
         line = line.strip()
@@ -231,8 +234,7 @@ class UKProxyPool:
         for url in UK_PROXY_SOURCES:
             try:
                 text = self._fetch_text(url)
-            except Exception as exc:
-                print(f"  ⚠ proxy src {url.split('/')[-1]}: {exc}")
+            except Exception:
                 continue
             if url.endswith(".json"):
                 try:
@@ -250,28 +252,48 @@ class UKProxyPool:
                     proto = (item.get("protocol") or "http").lower()
                     if host and port:
                         add(str(host), int(port), "socks" if "socks" in proto else "http")
-                print(f"  ✓ {url.split('/')[-1]}: {len(entries)} total")
             else:
                 proto = "socks" if "socks" in url else "http"
-                before = len(entries)
                 for line in text.splitlines():
                     parsed = self._parse_ip_port(line)
                     if parsed:
                         add(parsed[0], parsed[1], proto)
-                print(f"  ✓ {url.split('/')[-1]}: +{len(entries) - before} ({len(entries)})")
 
         random.shuffle(entries)
         self._proxies = entries
+        self._peak = max(self._peak, len(entries))
         print(f"  ✓ Pool ready: {len(entries)} candidate(s)")
 
     def _is_alive(self, e):
-        # Zero-tolerance until first success — drops hanging proxies fast
         if e.successes > 0:
             return e.failures < self.FAILURE_THRESHOLD
         return e.failures < 1
 
+    def _maybe_refetch(self):
+        """Background refetch when pool is degraded — keeps hot path fast."""
+        with self._lock:
+            if self._refetching:
+                return
+            alive = sum(1 for p in self._proxies if self._is_alive(p))
+            if alive >= self._peak * self.REFETCH_THRESHOLD:
+                return
+            self._refetching = True
+
+        def refetch():
+            try:
+                print(f"  ⟳ Pool at {alive}/{self._peak} — background refetch")
+                with self._lock:
+                    self._loaded = False
+                self._load()
+            finally:
+                with self._lock:
+                    self._refetching = False
+
+        threading.Thread(target=refetch, daemon=True).start()
+
     def next(self):
         self._load()
+        self._maybe_refetch()
         with self._lock:
             n = len(self._proxies)
             for _ in range(n * 2):
@@ -282,16 +304,6 @@ class UKProxyPool:
                 self._cursor += 1
                 if self._is_alive(e):
                     return e
-        with self._lock:
-            self._resets += 1
-            print(f"  ⟳ Proxy pool exhausted — refetch #{self._resets}")
-            self._loaded = False
-            self._proxies = []
-            self._cursor = 0
-        self._load()
-        with self._lock:
-            if self._proxies:
-                return self._proxies[0]
         return None
 
     def mark_success(self, e):
@@ -305,22 +317,16 @@ class UKProxyPool:
             e.attempts += 1
 
     def summary(self):
-        self._load()
         total = len(self._proxies)
         alive = sum(1 for p in self._proxies if self._is_alive(p))
-        return f"{alive}/{total} alive (resets={self._resets})"
+        return f"{alive}/{total} alive (peak={self._peak})"
 
 
 _PROXY_POOL = UKProxyPool()
 
 
-# ─── Flicks HTTP (curl_cffi — hard timeout) ─────────────────────────────
-def _do_get(url, headers, proxy=None, timeout=15):
-    """
-    curl_cffi enforces CURLOPT_TIMEOUT — a hard TOTAL-REQUEST deadline.
-    Unlike requests' per-read timeout, this fires even when a proxy
-    drips bytes slowly or holds the connection open indefinitely.
-    """
+# ─── Flicks HTTP with hard wall-clock budget ───────────────────────────
+def _do_get(url, headers, proxy=None, timeout=10):
     session = cffi_requests.Session(impersonate="chrome131")
     try:
         kw = {"headers": headers, "timeout": timeout, "allow_redirects": True}
@@ -335,7 +341,16 @@ def _do_get(url, headers, proxy=None, timeout=15):
 
 
 def flicks_get(url, is_ajax=False, geo_region=None, referer=None,
-               flaresolverr_fallback=False):
+               flaresolverr_fallback=False, max_total_seconds=30,
+               skip_direct=False):
+    """
+    Hard wall-clock budget. Regardless of which phase we're in, if
+    `max_total_seconds` elapses we return None — the caller moves on.
+
+    skip_direct=True → skip Phase A entirely (used by session scans where
+    we know direct always 429s).
+    """
+    deadline = time.time() + max_total_seconds
     headers = {
         "User-Agent": FLICKS_UA,
         "Accept": "*/*",
@@ -354,28 +369,36 @@ def flicks_get(url, is_ajax=False, geo_region=None, referer=None,
         cookies["geo"] = urllib.parse.quote(geo_json)
     headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in cookies.items())
 
-    # Phase A: direct
-    for attempt in range(FLICKS_DIRECT_RETRIES):
-        try:
-            r = _do_get(url, headers, None, timeout=FLICKS_DIRECT_TIMEOUT)
-            if r.status_code in (403, 429):
-                break
-            if r.status_code >= 500:
+    # ── Phase A: direct (skippable) ──
+    if not skip_direct:
+        for attempt in range(FLICKS_DIRECT_RETRIES):
+            remaining = deadline - time.time()
+            if remaining < 2:
+                return None
+            to = min(FLICKS_DIRECT_TIMEOUT, remaining)
+            try:
+                r = _do_get(url, headers, None, timeout=to)
+                if r.status_code in (403, 429):
+                    break
+                if r.status_code >= 500:
+                    if attempt < FLICKS_DIRECT_RETRIES - 1:
+                        time.sleep(min(1.2 * (2 ** attempt), deadline - time.time() - 2))
+                        continue
+                    break
+                r.raise_for_status()
+                return r.text
+            except Exception:
                 if attempt < FLICKS_DIRECT_RETRIES - 1:
-                    time.sleep(1.2 * (2 ** attempt))
+                    time.sleep(min(1.2 * (2 ** attempt), max(0, deadline - time.time() - 2)))
                     continue
                 break
-            r.raise_for_status()
-            return r.text
-        except Exception:
-            if attempt < FLICKS_DIRECT_RETRIES - 1:
-                time.sleep(1.2 * (2 ** attempt))
-                continue
-            break
 
-    # Phase B: proxies — hard 12s deadline each
+    # ── Phase B: proxy rotation (respects deadline) ──
     tried: Set[Tuple[str, int]] = set()
     for _ in range(FLICKS_MAX_PROXY_ATTEMPTS):
+        remaining = deadline - time.time()
+        if remaining < 2:
+            return None
         proxy = _PROXY_POOL.next()
         if proxy is None:
             break
@@ -383,8 +406,9 @@ def flicks_get(url, is_ajax=False, geo_region=None, referer=None,
         if key in tried:
             continue
         tried.add(key)
+        to = min(FLICKS_PROXY_TIMEOUT, remaining)
         try:
-            r = _do_get(url, headers, proxy, timeout=FLICKS_PROXY_TIMEOUT)
+            r = _do_get(url, headers, proxy, timeout=to)
             if r.status_code in (403, 429) or r.status_code >= 500:
                 _PROXY_POOL.mark_failure(proxy)
                 continue
@@ -395,31 +419,19 @@ def flicks_get(url, is_ajax=False, geo_region=None, referer=None,
             _PROXY_POOL.mark_failure(proxy)
             continue
 
-    # Phase C: FlareSolverr fallback
+    # ── Phase C: FlareSolverr (only for critical pages, only if budget left) ──
     if flaresolverr_fallback:
-        try:
-            sol = fs_solve(url, max_timeout_ms=60000)
-            html = sol.get("response", "")
-            if html:
-                return html
-        except Exception:
-            pass
+        remaining = deadline - time.time()
+        if remaining > 30:
+            try:
+                sol = fs_solve(url, max_timeout_ms=int((remaining - 10) * 1000))
+                html = sol.get("response", "")
+                if html:
+                    return html
+            except Exception:
+                pass
 
-    # Phase D: direct last resort
-    for attempt in range(2):
-        try:
-            r = _do_get(url, headers, None, timeout=20)
-            if r.status_code in (403, 429):
-                time.sleep(FLICKS_LAST_RESORT_BACKOFF * (attempt + 1))
-                continue
-            r.raise_for_status()
-            return r.text
-        except Exception:
-            if attempt < 1:
-                time.sleep(5)
-                continue
-            break
-
+    # Phase D REMOVED — same IP, same 429, just wasted time.
     return None
 
 
@@ -577,7 +589,8 @@ def discover_top_movies():
             continue
         visited.add(url)
         print(f"▸ Flicks genre {len(visited)}/{FLICKS_MAX_PAGES}")
-        html = flicks_get(url, flaresolverr_fallback=True)
+        html = flicks_get(url, flaresolverr_fallback=True,
+                          max_total_seconds=FLICKS_PAGE_MAX_TOTAL)
         if not html:
             continue
         soup = BeautifulSoup(html, "html.parser")
@@ -614,13 +627,15 @@ def discover_top_movies():
     return movies_ordered
 
 
-# ─── Session scan ──────────────────────────────────────────────────────
+# ─── Session scan — no FS fallback, skip direct, 24s budget ───────────
 def fetch_region_sessions(movie_slug, region):
     html = flicks_get(
         f"{FLICKS_BASE}/movie/sessions/{movie_slug}/{TARGET_DATE}/region/",
         is_ajax=True, geo_region=region,
         referer=f"{FLICKS_BASE}/movie/{movie_slug}/",
-        flaresolverr_fallback=True,
+        flaresolverr_fallback=False,      # ← CRITICAL: prevents FS pile-up
+        max_total_seconds=FLICKS_SCAN_MAX_TOTAL,
+        skip_direct=True,                 # ← direct always 429s
     )
     if not html:
         return []
@@ -634,8 +649,8 @@ def scan_all_movies(movies):
     print(f"\n▸ Session scan: {len(movies)} movies × {len(REGIONS_TO_TRY)} regions = "
           f"{total_tasks} requests")
     print(f"  Proxy pool: {_PROXY_POOL.summary()}")
-    print(f"  Hard timeout: {FLICKS_PROXY_TIMEOUT}s per proxied request "
-          f"(enforced by curl_cffi)")
+    print(f"  Per-request budget: {FLICKS_SCAN_MAX_TOTAL}s hard cap, "
+          f"{FLICKS_PROXY_TIMEOUT}s per proxy attempt, no direct, no FlareSolverr")
 
     movie_data = {
         m["slug"]: {
@@ -758,7 +773,7 @@ def fetch_cineworld_seat_stats_direct(sid, token):
 
 
 def enrich_cineworld_three_phase(movies_data):
-    """3-phase cooldown/retry (unchanged from previous version)."""
+    """3-phase cooldown/retry — unchanged from previous version."""
     global CW_GUEST_TOKEN
 
     tasks: List[Tuple[Dict[str, Any], str]] = []
@@ -807,7 +822,6 @@ def enrich_cineworld_three_phase(movies_data):
             return exc.response.status_code
         return None
 
-    # Phase 1
     workers_p1 = min(CW_ENRICH_WORKERS, 6)
     print(f"  [phase 1] parallel: {len(tasks)} show(s), {workers_p1} workers")
     hit_429_p1 = False
@@ -845,7 +859,6 @@ def enrich_cineworld_three_phase(movies_data):
         time.sleep(wait_s)
         refresh_token()
 
-    # Phase 2
     print(f"  [phase 2] slow: {len(phase1_failed)} show(s), "
           f"2 attempts each, gap {CW_SLOW_GAP_SECONDS:.1f}s")
     _update_watchdog(label="cw-phase2", done=0, total=len(phase1_failed))
@@ -888,7 +901,6 @@ def enrich_cineworld_three_phase(movies_data):
         print(f"  ✓ Enrichment complete: {loaded}/{len(tasks)} sessions")
         return
 
-    # Phase 3
     print(f"  [phase 3] final retry: {len(phase2_failed)} show(s)")
     _update_watchdog(label="cw-phase3", done=0, total=len(phase2_failed))
 
