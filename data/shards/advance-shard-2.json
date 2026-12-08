@@ -3,7 +3,7 @@
   "target_date": "2026-12-09",
   "shard": 2,
   "total_shards": 10,
-  "generated_at": "2026-12-08T13:03:21Z",
+  "generated_at": "2026-12-08T13:11:45Z",
   "movies": {
     "Maatrubhumi May War Rest In Peace": {
       "slug": "maatrubhumi-may-war-rest-in-peace",
@@ -601,13 +601,13 @@
         ]
       },
       "cineworld": {
-        "shows": 38,
-        "tickets": 40,
-        "capacity": 7697,
+        "shows": 35,
+        "tickets": 38,
+        "capacity": 6920,
         "atp": 6.8,
-        "gross": 272.0,
+        "gross": 258.4,
         "source_breakdown": {
-          "fresh": 38,
+          "fresh": 35,
           "advance_only": 0
         },
         "showtimes": [
@@ -981,51 +981,6 @@
             "source": "fresh"
           },
           {
-            "cinema": "Cineworld South Ruislip",
-            "time": "12:50",
-            "formats": [
-              "Hindi",
-              "Laser"
-            ],
-            "showtime_id": "106-140034",
-            "seats": {
-              "sold": 2,
-              "total": 259
-            },
-            "estimated_price": 6.8,
-            "source": "fresh"
-          },
-          {
-            "cinema": "Cineworld South Ruislip",
-            "time": "16:30",
-            "formats": [
-              "Hindi",
-              "Laser"
-            ],
-            "showtime_id": "106-140035",
-            "seats": {
-              "sold": 0,
-              "total": 259
-            },
-            "estimated_price": 6.8,
-            "source": "fresh"
-          },
-          {
-            "cinema": "Cineworld South Ruislip",
-            "time": "20:10",
-            "formats": [
-              "Hindi",
-              "Laser"
-            ],
-            "showtime_id": "106-140036",
-            "seats": {
-              "sold": 0,
-              "total": 259
-            },
-            "estimated_price": 6.8,
-            "source": "fresh"
-          },
-          {
             "cinema": "Cineworld Stoke-on-Trent",
             "time": "13:00",
             "formats": [
@@ -1156,25 +1111,122 @@
         ]
       },
       "showcase": {
-        "shows": 0,
-        "tickets": 0,
-        "capacity": 0,
-        "atp": 0.0,
-        "gross": 0.0,
+        "shows": 6,
+        "tickets": 16,
+        "capacity": 935,
+        "atp": 6.24,
+        "gross": 99.84,
         "source_breakdown": {
-          "fresh": 0,
+          "fresh": 6,
           "advance_only": 0
         },
-        "showtimes": []
+        "showtimes": [
+          {
+            "cinema": "Showcase Cinema de Lux Derby",
+            "time": "14:50",
+            "formats": [],
+            "session_id": "0b838f6e-55f7-53ce-b407-01568bc2578a",
+            "seats": {
+              "sold": 1,
+              "total": 139,
+              "available": 138,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 6.24,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Showcase Cinema de Lux Derby",
+            "time": "21:45",
+            "formats": [],
+            "session_id": "b68eab03-caac-5dc1-8b59-accbd0e3c4b9",
+            "seats": {
+              "sold": 0,
+              "total": 178,
+              "available": 178,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 6.24,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Showcase de Lux Coventry",
+            "time": "21:05",
+            "formats": [],
+            "session_id": "03a9ce62-84c2-5dfb-8add-59187ecec84a",
+            "seats": {
+              "sold": 0,
+              "total": 118,
+              "available": 118,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 6.24,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Showcase de Lux Leicester",
+            "time": "21:05",
+            "formats": [],
+            "session_id": "bba93cc0-4d7e-5603-9b23-a60cb98f7510",
+            "seats": {
+              "sold": 1,
+              "total": 296,
+              "available": 295,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 6.24,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Showcase de Lux Nottingham",
+            "time": "21:45",
+            "formats": [],
+            "session_id": "32fa82b7-ac33-5aa2-ba5b-21f8d3d6d33b",
+            "seats": {
+              "sold": 0,
+              "total": 76,
+              "available": 76,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 6.24,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Showcase de Lux Reading",
+            "time": "20:40",
+            "formats": [],
+            "session_id": "221122d8-3eb5-5651-a86d-4a80d4b2e06f",
+            "seats": {
+              "sold": 14,
+              "total": 128,
+              "available": 114,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 6.24,
+            "source": "fresh"
+          }
+        ]
       },
       "combined": {
-        "shows": 75,
-        "tickets": 348,
-        "capacity": 13558,
-        "gross": 2018.92,
-        "atp": 5.8,
+        "shows": 78,
+        "tickets": 362,
+        "capacity": 13716,
+        "gross": 2105.16,
+        "atp": 5.82,
         "source_breakdown": {
-          "fresh": 75,
+          "fresh": 78,
           "advance_only": 0
         }
       }
