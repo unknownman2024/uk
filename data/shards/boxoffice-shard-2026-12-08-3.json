@@ -1,0 +1,301 @@
+{
+  "schema_version": 2,
+  "target_date": "2026-12-08",
+  "shard": 3,
+  "total_shards": 10,
+  "generated_at": "2026-12-08T06:06:21Z",
+  "movies": {
+    "Vrushakarma": {
+      "slug": "vrushakarma",
+      "title": "Vrushakarma",
+      "vue": {
+        "shows": 5,
+        "tickets": 45,
+        "capacity": 934,
+        "atp": 6.56,
+        "gross": 295.05,
+        "source_breakdown": {
+          "fresh": 5,
+          "advance_only": 0
+        },
+        "showtimes": [
+          {
+            "cinema": "Vue Cinemas Birmingham",
+            "cinema_id": "10015",
+            "time": "20:55",
+            "formats": [
+              "Telugu"
+            ],
+            "session_id": "827543",
+            "seats": {
+              "sold": 24,
+              "total": 135
+            },
+            "price": 5.49,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Vue Cinemas Manchester Printworks",
+            "cinema_id": "10091",
+            "time": "19:45",
+            "formats": [
+              "Laser",
+              "Lux",
+              "Telugu"
+            ],
+            "session_id": "419699",
+            "seats": {
+              "sold": 19,
+              "total": 59
+            },
+            "price": 7.99,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Vue Cinemas Reading",
+            "cinema_id": "10020",
+            "time": "20:30",
+            "formats": [
+              "Telugu"
+            ],
+            "session_id": "467869",
+            "seats": {
+              "sold": 1,
+              "total": 184
+            },
+            "price": 6.49,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Vue Cinemas Romford",
+            "cinema_id": "10013",
+            "time": "19:35",
+            "formats": [
+              "Laser",
+              "Telugu"
+            ],
+            "session_id": "651337",
+            "seats": {
+              "sold": 1,
+              "total": 253
+            },
+            "price": 4.99,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Vue Cinemas Stratford",
+            "cinema_id": "10074",
+            "time": "21:25",
+            "formats": [
+              "Laser",
+              "Telugu"
+            ],
+            "session_id": "652954",
+            "seats": {
+              "sold": 0,
+              "total": 303
+            },
+            "price": 7.49,
+            "source": "fresh"
+          }
+        ]
+      },
+      "cineworld": {
+        "shows": 12,
+        "tickets": 226,
+        "capacity": 2158,
+        "atp": 7.87,
+        "gross": 1778.62,
+        "source_breakdown": {
+          "fresh": 12,
+          "advance_only": 0
+        },
+        "showtimes": [
+          {
+            "cinema": "Cineworld Cardiff",
+            "time": "15:20",
+            "formats": [
+              "Laser",
+              "Telugu"
+            ],
+            "showtime_id": "055-332016",
+            "seats": {
+              "sold": 45,
+              "total": 196
+            },
+            "estimated_price": 7.87,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "11:30",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "060-236463",
+            "seats": {
+              "sold": 17,
+              "total": 146
+            },
+            "estimated_price": 7.87,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "15:15",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "060-236464",
+            "seats": {
+              "sold": 16,
+              "total": 146
+            },
+            "estimated_price": 7.87,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "19:00",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "060-236465",
+            "seats": {
+              "sold": 24,
+              "total": 146
+            },
+            "estimated_price": 7.87,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "11:50",
+            "formats": [
+              "Laser",
+              "Telugu"
+            ],
+            "showtime_id": "118-70567",
+            "seats": {
+              "sold": 11,
+              "total": 188
+            },
+            "estimated_price": 7.87,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "15:40",
+            "formats": [
+              "Laser",
+              "Telugu"
+            ],
+            "showtime_id": "118-70568",
+            "seats": {
+              "sold": 14,
+              "total": 188
+            },
+            "estimated_price": 7.87,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "19:30",
+            "formats": [
+              "Laser",
+              "Telugu"
+            ],
+            "showtime_id": "118-70569",
+            "seats": {
+              "sold": 6,
+              "total": 188
+            },
+            "estimated_price": 7.87,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "12:50",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "030-228802",
+            "seats": {
+              "sold": 6,
+              "total": 219
+            },
+            "estimated_price": 7.87,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "15:15",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "030-228796",
+            "seats": {
+              "sold": 8,
+              "total": 210
+            },
+            "estimated_price": 7.87,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "19:00",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "030-228797",
+            "seats": {
+              "sold": 10,
+              "total": 210
+            },
+            "estimated_price": 7.87,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Newcastle",
+            "time": "18:50",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "105-201137",
+            "seats": {
+              "sold": 38,
+              "total": 120
+            },
+            "estimated_price": 7.87,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld at The O2 Greenwich",
+            "time": "19:15",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "077-300460",
+            "seats": {
+              "sold": 31,
+              "total": 201
+            },
+            "estimated_price": 7.87,
+            "source": "fresh"
+          }
+        ]
+      },
+      "combined": {
+        "shows": 17,
+        "tickets": 271,
+        "capacity": 3092,
+        "gross": 2073.67,
+        "atp": 7.65,
+        "source_breakdown": {
+          "fresh": 17,
+          "advance_only": 0
+        }
+      }
+    }
+  }
+}
