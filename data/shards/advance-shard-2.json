@@ -1,19 +1,19 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "target_date": "2026-12-09",
   "shard": 2,
   "total_shards": 10,
-  "generated_at": "2026-12-08T06:04:46Z",
+  "generated_at": "2026-12-08T13:03:21Z",
   "movies": {
     "Maatrubhumi May War Rest In Peace": {
       "slug": "maatrubhumi-may-war-rest-in-peace",
       "title": "Maatrubhumi May War Rest In Peace",
       "vue": {
         "shows": 37,
-        "tickets": 314,
+        "tickets": 308,
         "capacity": 5861,
-        "atp": 5.76,
-        "gross": 1807.86,
+        "atp": 5.67,
+        "gross": 1746.92,
         "source_breakdown": {
           "fresh": 37,
           "advance_only": 0
@@ -43,7 +43,7 @@
             ],
             "session_id": "827705",
             "seats": {
-              "sold": 26,
+              "sold": 28,
               "total": 149
             },
             "price": 5.49,
@@ -273,7 +273,7 @@
             ],
             "session_id": "512335",
             "seats": {
-              "sold": 7,
+              "sold": 4,
               "total": 156
             },
             "price": 8.99,
@@ -305,7 +305,7 @@
             ],
             "session_id": "512356",
             "seats": {
-              "sold": 2,
+              "sold": 0,
               "total": 127
             },
             "price": 8.99,
@@ -321,7 +321,7 @@
             ],
             "session_id": "512338",
             "seats": {
-              "sold": 3,
+              "sold": 0,
               "total": 156
             },
             "price": 8.99,
@@ -601,13 +601,13 @@
         ]
       },
       "cineworld": {
-        "shows": 37,
-        "tickets": 33,
-        "capacity": 7395,
-        "atp": 6.91,
-        "gross": 228.03,
+        "shows": 38,
+        "tickets": 40,
+        "capacity": 7697,
+        "atp": 6.8,
+        "gross": 272.0,
         "source_breakdown": {
-          "fresh": 37,
+          "fresh": 38,
           "advance_only": 0
         },
         "showtimes": [
@@ -622,7 +622,7 @@
               "sold": 0,
               "total": 281
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -636,7 +636,7 @@
               "sold": 0,
               "total": 108
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -650,7 +650,7 @@
               "sold": 0,
               "total": 108
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -664,7 +664,7 @@
               "sold": 0,
               "total": 153
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -678,7 +678,7 @@
               "sold": 0,
               "total": 153
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -692,7 +692,7 @@
               "sold": 0,
               "total": 153
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -706,7 +706,7 @@
               "sold": 3,
               "total": 189
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -720,7 +720,7 @@
               "sold": 2,
               "total": 138
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -735,7 +735,7 @@
               "sold": 0,
               "total": 196
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -750,7 +750,7 @@
               "sold": 3,
               "total": 117
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -764,7 +764,7 @@
               "sold": 0,
               "total": 114
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -778,7 +778,7 @@
               "sold": 2,
               "total": 114
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -792,7 +792,7 @@
               "sold": 0,
               "total": 114
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -806,7 +806,7 @@
               "sold": 0,
               "total": 252
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -820,7 +820,7 @@
               "sold": 0,
               "total": 316
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -831,10 +831,10 @@
             ],
             "showtime_id": "060-236252",
             "seats": {
-              "sold": 0,
+              "sold": 3,
               "total": 362
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -848,7 +848,7 @@
               "sold": 0,
               "total": 362
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -862,7 +862,7 @@
               "sold": 4,
               "total": 362
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -874,10 +874,10 @@
             ],
             "showtime_id": "118-70664",
             "seats": {
-              "sold": 0,
+              "sold": 1,
               "total": 258
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -892,7 +892,7 @@
               "sold": 0,
               "total": 188
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -904,10 +904,10 @@
             ],
             "showtime_id": "118-70662",
             "seats": {
-              "sold": 6,
+              "sold": 8,
               "total": 258
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -918,10 +918,10 @@
             ],
             "showtime_id": "030-228828",
             "seats": {
-              "sold": 0,
+              "sold": 2,
               "total": 244
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -935,7 +935,7 @@
               "sold": 0,
               "total": 244
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -949,7 +949,7 @@
               "sold": 0,
               "total": 244
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -963,7 +963,21 @@
               "sold": 0,
               "total": 92
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Rugby",
+            "time": "13:00",
+            "formats": [
+              "Hindi"
+            ],
+            "showtime_id": "049-190955",
+            "seats": {
+              "sold": 0,
+              "total": 302
+            },
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -975,10 +989,10 @@
             ],
             "showtime_id": "106-140034",
             "seats": {
-              "sold": 3,
+              "sold": 2,
               "total": 259
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -993,7 +1007,7 @@
               "sold": 0,
               "total": 259
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -1008,7 +1022,7 @@
               "sold": 0,
               "total": 259
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -1022,7 +1036,7 @@
               "sold": 0,
               "total": 208
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -1036,7 +1050,7 @@
               "sold": 5,
               "total": 136
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -1050,7 +1064,7 @@
               "sold": 0,
               "total": 132
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -1064,7 +1078,7 @@
               "sold": 0,
               "total": 288
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -1078,7 +1092,7 @@
               "sold": 4,
               "total": 288
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -1093,7 +1107,7 @@
               "sold": 0,
               "total": 67
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -1108,7 +1122,7 @@
               "sold": 0,
               "total": 167
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -1122,7 +1136,7 @@
               "sold": 0,
               "total": 138
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           },
           {
@@ -1136,19 +1150,31 @@
               "sold": 1,
               "total": 74
             },
-            "estimated_price": 6.91,
+            "estimated_price": 6.8,
             "source": "fresh"
           }
         ]
       },
-      "combined": {
-        "shows": 74,
-        "tickets": 347,
-        "capacity": 13256,
-        "gross": 2035.89,
-        "atp": 5.87,
+      "showcase": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
         "source_breakdown": {
-          "fresh": 74,
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
+      "combined": {
+        "shows": 75,
+        "tickets": 348,
+        "capacity": 13558,
+        "gross": 2018.92,
+        "atp": 5.8,
+        "source_breakdown": {
+          "fresh": 75,
           "advance_only": 0
         }
       }
