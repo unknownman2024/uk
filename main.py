@@ -2,14 +2,15 @@
 """
 Merged Cineworld + Vue UK — Top 2 Indian movies for 2026-12-08
 
-Fix for 400 Bad Request:
-  • Removed bulk /ocapi/v1/showtimes/by-business-date fetch entirely.
-  • Cineworld seat enrichment now uses the showtime IDs already extracted
-    from Flicks' session URLs — one call per showtime, no bulk query.
-  • This sidesteps the "business date not yet available" / oversized batch problem.
+Cineworld enrichment now uses 3-phase cooldown/retry:
+  Phase 1 — parallel fast (6 workers). Any 429 → break, cooldown, refresh token.
+  Phase 2 — sequential slow mode (3s gap), 2 attempts each, 20s cooldown per 429.
+  Phase 3 — final retry for still-failed showtimes.
 
 Config:
-  TOP_N_MOVIES = 2  (change to taste)
+  TOP_N_MOVIES = 5
+  CW_COOLDOWN_SECONDS = 20
+  CW_SLOW_GAP_SECONDS = 3
 """
 
 import json
@@ -33,9 +34,9 @@ from bs4 import BeautifulSoup
 from curl_cffi import requests as cffi_requests
 
 # ─── config ────────────────────────────────────────────────────────────────
-TARGET_DATE = "2026-12-08"
+TARGET_DATE = "2026-12-09"
 OUTPUT_DIR = "data/advance"
-TOP_N_MOVIES = 2
+TOP_N_MOVIES = 5
 
 FLICKS_BASE = "https://www.flicks.co.uk"
 FLICKS_GENRE = f"{FLICKS_BASE}/genre/bollywood-indian-cinema/"
@@ -44,6 +45,7 @@ CINEWORLD_WEB_BASE = "https://web.cineworld.co.uk"
 CINEWORLD_API_BASE = "https://digital-api.cineworld.co.uk"
 FLARESOLVERR = "http://localhost:8191/v1"
 
+# Flicks
 FLICKS_WORKERS = 15
 FLICKS_MAX_PAGES = 3
 FLICKS_DELAY = 0.3
@@ -51,7 +53,12 @@ FLICKS_MAX_PROXY_ATTEMPTS = 10
 FLICKS_DIRECT_RETRIES = 3
 FLICKS_LAST_RESORT_BACKOFF = 30.0
 
+# Cineworld — 3-phase cooldown/retry
 CW_ENRICH_WORKERS = 6
+CW_COOLDOWN_SECONDS = 20.0   # sleep after a 429 before next attempt
+CW_SLOW_GAP_SECONDS = 3.0    # delay between sequential requests in phase 2 / 3
+
+# Vue
 VUE_ENRICH_WORKERS = 8
 
 VUE_SESSION_PAT = re.compile(r"/book-tickets/summary/(\d+)/(HO\d+)/(\d+)")
@@ -503,7 +510,7 @@ class SessionsHTMLParser(HTMLParser):
             self._buf.append(data)
 
 
-# ─── Genre discovery — top N in page order ────────────────────────────
+# ─── Genre discovery ───────────────────────────────────────────────────
 def discover_top_movies():
     queue = [FLICKS_GENRE]
     visited: Set[str] = set()
@@ -649,7 +656,7 @@ def scan_all_movies(movies):
     return result
 
 
-# ─── Cineworld OCAPI (per‑showtime only) ──────────────────────────────
+# ─── Cineworld OCAPI ────────────────────────────────────────────────────
 def fetch_cineworld_guest_token():
     print("  ▸ Cineworld guest token …")
     page = f"{CINEWORLD_WEB_BASE}/order/showtimes/103-123223/seats"
@@ -672,6 +679,8 @@ def fetch_cineworld_guest_token():
 
 
 def cineworld_ocapi_get(path, token):
+    """Direct OCAPI call. Raises requests.exceptions.HTTPError on non-2xx,
+    letting callers detect 429 via exc.response.status_code."""
     r = requests.get(f"{CINEWORLD_API_BASE}{path}", headers={
         **CINEWORLD_HEADERS,
         "Authorization": f"Bearer {token}",
@@ -680,48 +689,213 @@ def cineworld_ocapi_get(path, token):
     return r.json()
 
 
-def enrich_cineworld_parallel(movies_data):
+def fetch_cineworld_seat_stats_direct(sid, token):
+    """Fetch one showtime's seat stats. Raises HTTPError on 429 — caller decides."""
+    data = cineworld_ocapi_get(
+        f"/ocapi/v1/showtimes/{sid}/seat-availability", token
+    )
+    summary = data.get("summary") or {}
+    seats = data.get("seatAvailabilities") or []
+    sold = sum(1 for s in seats if (s.get("status") or "").lower() == "sold")
+    total = int(summary.get("totalCount") or len(seats))
+    return {"sold": sold, "total": total}
+
+
+def enrich_cineworld_three_phase(movies_data):
     """
-    Fetch seat availability for each showtime ID directly.
-    No bulk metadata query — avoids the 400 bad-request bug.
-    Uses Flicks' cinema name / time / formats as-is.
+    Cineworld seat enrichment with 3-phase cooldown/retry:
+      Phase 1 — parallel fast, 6 workers. Any 429 → break to phase 2 with cooldown.
+      Phase 2 — sequential slow mode, 2 attempts each, 20s cooldown per 429,
+                3s gap between requests, token refresh per 429.
+      Phase 3 — final sequential pass for anything still failing.
     """
-    tasks = []
+    global CW_GUEST_TOKEN
+
+    # Collect unique (info, sid) tasks — dedupe across movies
+    tasks: List[Tuple[Dict[str, Any], str]] = []
+    seen_sids: Set[str] = set()
     for info in movies_data:
         for sid in info["cineworld_sessions"]:
+            if sid in seen_sids:
+                continue
+            seen_sids.add(sid)
             tasks.append((info, sid))
 
-    print(f"  ▸ Enriching {len(tasks)} Cineworld session(s) directly "
-          f"({CW_ENRICH_WORKERS} workers) …")
-    done = failed = 0
+    if not tasks:
+        print("  · no Cineworld sessions to enrich")
+        return
 
-    def do_one(info, sid):
-        data = cineworld_ocapi_get(
-            f"/ocapi/v1/showtimes/{sid}/seat-availability", CW_GUEST_TOKEN
-        )
-        summary = data.get("summary") or {}
-        seats = data.get("seatAvailabilities") or []
-        sold = sum(1 for s in seats if (s.get("status") or "").lower() == "sold")
-        total = int(summary.get("totalCount") or len(seats))
+    print(f"  ▸ Cineworld enrichment: {len(tasks)} session(s) "
+          f"(3-phase, cooldown={CW_COOLDOWN_SECONDS:.0f}s, "
+          f"gap={CW_SLOW_GAP_SECONDS:.1f}s)")
+
+    phase1_failed: List[Tuple[Dict[str, Any], str]] = []
+    phase2_failed: List[Tuple[Dict[str, Any], str]] = []
+    phase3_failed: List[Tuple[Dict[str, Any], str]] = []
+    loaded = 0
+
+    def apply_result(info, sid, stats):
         entry = info["cineworld_sessions"][sid]
-        entry["seats"] = {"sold": sold, "total": total}
-        # Keep Flicks-provided metadata as the source of truth
+        entry["seats"] = stats
         entry["cinema_ocapi"] = entry.get("cinema", "")
         entry["time_ocapi"] = entry.get("time_24h", "")
         entry["formats_ocapi"] = entry.get("formats", [])
 
-    with ThreadPoolExecutor(max_workers=CW_ENRICH_WORKERS) as pool:
-        futures = {pool.submit(do_one, info, sid): (info, sid) for info, sid in tasks}
+    def refresh_token(hint_sid):
+        global CW_GUEST_TOKEN
+        try:
+            CW_GUEST_TOKEN = fetch_cineworld_guest_token()
+            print(f"  ⟳ Cineworld token refreshed")
+        except Exception as exc:
+            print(f"  ⚠ token refresh failed: {exc} (keeping old token)")
+
+    def is_429(exc):
+        return (isinstance(exc, requests.exceptions.HTTPError)
+                and exc.response is not None
+                and exc.response.status_code == 429)
+
+    def status_code(exc):
+        if isinstance(exc, requests.exceptions.HTTPError) and exc.response is not None:
+            return exc.response.status_code
+        return None
+
+    # ═════════════════════════════════════════════════════════════════════
+    # Phase 1 — parallel fast
+    # ═════════════════════════════════════════════════════════════════════
+    workers_p1 = min(CW_ENRICH_WORKERS, 6)
+    print(f"  [phase 1] parallel: {len(tasks)} show(s), {workers_p1} workers")
+    hit_429_p1 = False
+
+    with ThreadPoolExecutor(max_workers=workers_p1) as pool:
+        futures = {
+            pool.submit(fetch_cineworld_seat_stats_direct, sid, CW_GUEST_TOKEN): (info, sid)
+            for info, sid in tasks
+        }
+        done = 0
         for fut in as_completed(futures):
+            info, sid = futures[fut]
             done += 1
             try:
-                fut.result()
-            except Exception as exc:
-                failed += 1
-                if failed <= 5:
-                    print(f"  ✗ CW {futures[fut][1]}: {exc}")
+                stats = fut.result()
+                apply_result(info, sid, stats)
+                loaded += 1
+            except requests.exceptions.HTTPError as exc:
+                if is_429(exc):
+                    hit_429_p1 = True
+                phase1_failed.append((info, sid))
+            except Exception:
+                phase1_failed.append((info, sid))
             if done % 20 == 0:
-                print(f"    … {done}/{len(tasks)} ({failed} failed)")
+                print(f"    … {done}/{len(tasks)} · loaded={loaded} · "
+                      f"failed={len(phase1_failed)}")
+
+    print(f"  [phase 1] done: {loaded}/{len(tasks)} OK · "
+          f"{len(phase1_failed)} failed")
+
+    if not phase1_failed:
+        print(f"  ✓ All {loaded} sessions enriched")
+        return
+
+    # Cooldown + token refresh before phase 2 if we saw a 429
+    if hit_429_p1:
+        wait_s = max(1.0, CW_COOLDOWN_SECONDS)
+        print(f"  ⏸ 429 seen in phase 1 — cooling {wait_s:.0f}s before slow mode")
+        time.sleep(wait_s)
+        refresh_token(phase1_failed[0][1])
+
+    # ═════════════════════════════════════════════════════════════════════
+    # Phase 2 — sequential slow mode
+    # ═════════════════════════════════════════════════════════════════════
+    print(f"  [phase 2] slow: {len(phase1_failed)} show(s), "
+          f"2 attempts each, gap {CW_SLOW_GAP_SECONDS:.1f}s")
+
+    for idx, (info, sid) in enumerate(phase1_failed):
+        success = False
+        for attempt in range(1, 3):
+            try:
+                stats = fetch_cineworld_seat_stats_direct(sid, CW_GUEST_TOKEN)
+                apply_result(info, sid, stats)
+                loaded += 1
+                success = True
+                break
+            except requests.exceptions.HTTPError as exc:
+                code = status_code(exc)
+                if code == 429:
+                    wait_s = max(1.0, CW_COOLDOWN_SECONDS)
+                    print(f"  ⏸ {sid} 429 — cooling {wait_s:.0f}s "
+                          f"(attempt {attempt}/2)")
+                    time.sleep(wait_s)
+                    refresh_token(sid)
+                    continue
+                if code in (500, 502, 503, 504) and attempt < 2:
+                    print(f"  ⏸ {sid} HTTP {code} — retry in 2s (attempt {attempt}/2)")
+                    time.sleep(2.0)
+                    continue
+                break
+            except Exception:
+                if attempt < 2:
+                    time.sleep(2.0)
+                    continue
+                break
+        if not success:
+            phase2_failed.append((info, sid))
+
+        # Slow gap between requests
+        if idx < len(phase1_failed) - 1:
+            time.sleep(CW_SLOW_GAP_SECONDS)
+
+        if (idx + 1) % 5 == 0:
+            print(f"    … phase 2 progress {idx+1}/{len(phase1_failed)} "
+                  f"· loaded={loaded}/{len(tasks)}")
+
+    recovered_p2 = len(phase1_failed) - len(phase2_failed)
+    print(f"  [phase 2] done: {recovered_p2} recovered · "
+          f"{len(phase2_failed)} still failing")
+
+    if not phase2_failed:
+        print(f"  ✓ Enrichment complete: {loaded}/{len(tasks)} sessions")
+        return
+
+    # ═════════════════════════════════════════════════════════════════════
+    # Phase 3 — final sequential retry
+    # ═════════════════════════════════════════════════════════════════════
+    print(f"  [phase 3] final retry: {len(phase2_failed)} show(s)")
+
+    for idx, (info, sid) in enumerate(phase2_failed):
+        try:
+            stats = fetch_cineworld_seat_stats_direct(sid, CW_GUEST_TOKEN)
+            apply_result(info, sid, stats)
+            loaded += 1
+        except requests.exceptions.HTTPError as exc:
+            if status_code(exc) == 429:
+                wait_s = max(1.0, CW_COOLDOWN_SECONDS)
+                print(f"  ⏸ {sid} 429 in final retry — cooling {wait_s:.0f}s")
+                time.sleep(wait_s)
+                refresh_token(sid)
+                try:
+                    stats = fetch_cineworld_seat_stats_direct(sid, CW_GUEST_TOKEN)
+                    apply_result(info, sid, stats)
+                    loaded += 1
+                except Exception:
+                    phase3_failed.append((info, sid))
+            else:
+                phase3_failed.append((info, sid))
+        except Exception:
+            phase3_failed.append((info, sid))
+
+        if idx < len(phase2_failed) - 1:
+            time.sleep(CW_SLOW_GAP_SECONDS)
+
+    recovered_p3 = len(phase2_failed) - len(phase3_failed)
+    print(f"  [phase 3] done: {recovered_p3} recovered · "
+          f"{len(phase3_failed)} permanently failed")
+
+    if phase3_failed:
+        ids = [sid for _, sid in phase3_failed[:8]]
+        suffix = " …" if len(phase3_failed) > 8 else ""
+        print(f"  Failed IDs: {', '.join(ids)}{suffix}")
+
+    print(f"  ✓ Final: {loaded}/{len(tasks)} sessions enriched")
 
 
 # ─── Vue enrichment ────────────────────────────────────────────────────
@@ -881,16 +1055,15 @@ def main():
         print("✗ no Indian movies discovered")
         return 1
 
-    # ── Session scan (all regions × top N movies) ──
     movies_data = scan_all_movies(movies)
     if not movies_data:
         print("No movies with sessions — done")
         return 0
 
-    # ── Cineworld enrichment (per-showtime, no bulk metadata) ──
+    # ── Cineworld enrichment (3-phase cooldown/retry) ──
     print(f"\n▸ Cineworld enrichment …")
     CW_GUEST_TOKEN = fetch_cineworld_guest_token()
-    enrich_cineworld_parallel(movies_data)
+    enrich_cineworld_three_phase(movies_data)
 
     # ── Vue enrichment ──
     bootstrap_vue()
@@ -913,7 +1086,6 @@ def main():
               f"£{vue['atp']:>6.2f} | {cb['tickets']:>7d} £{cb['gross']:>10,.0f}")
     print("═" * 112)
 
-    # ── Write ──
     out_dir = Path(OUTPUT_DIR)
     out_dir.mkdir(parents=True, exist_ok=True)
     fname = date_to_filename(TARGET_DATE)
