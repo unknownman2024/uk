@@ -11,6 +11,15 @@ Modes:
 Target date:
   • Default: UK "tomorrow" (Europe/London clock +1 day)
   • Override with TARGET_DATE=YYYY-MM-DD env var (used by boxoffice / custom workflows)
+
+Chain enrichment:
+  • Cineworld  → OCAPI seat-availability   (needs gasToken, 3-phase throttling)
+  • Vue        → myvue.com microservice    (needs FlareSolverr bootstrap)
+  • Showcase   → Peach seatpreview API     (no auth, per-UUID, retry on 429/5xx)
+
+Showcase is discovered strictly from the Flicks session scan — any booking
+URL that points at *.showcasecinemas.co.uk (direct or redirect-wrapped) and
+carries a UUID is registered and then enriched via the Peach endpoint.
 """
 
 import argparse
@@ -52,20 +61,19 @@ CINEWORLD_WEB_BASE = "https://web.cineworld.co.uk"
 CINEWORLD_API_BASE = "https://digital-api.cineworld.co.uk"
 
 # ══ SHOWCASE ───────────────────────────────────────────────────────────────
-# Showcase UK booking URLs land on www.showcasecinemas.co.uk and finish with a
-# numeric sessionId. We stay deliberately permissive so redirects / query
-# variants still resolve.
-SHOWCASE_WEB_BASE = "https://www.showcasecinemas.co.uk"
-SHOWCASE_API_BASE = "https://www.showcasecinemas.co.uk/api"
-SHOWCASE_HEADERS = {
-    "Accept": "application/json, text/plain, */*",
-    "Accept-Language": "en-GB,en;q=0.9",
-    "Origin": SHOWCASE_WEB_BASE,
-    "Referer": f"{SHOWCASE_WEB_BASE}/",
-    "sec-ch-ua-mobile": "?0",
-    "sec-ch-ua-platform": '"Windows"',
-}
-SHOWCASE_ENRICH_WORKERS = 8
+# Real live-booking API is Showcase's Peach/Vista seatpreview endpoint. It is
+# not Cloudflare-gated, needs no cookies, and returns the full auditorium
+# row/seat grid for a given ticketing UUID.
+SHOWCASE_TICKETS_BASE = "https://tickets.showcasecinemas.co.uk"
+SHOWCASE_BOXOFFICE_CIRCUIT_ID = 100577   # Showcase UK
+SHOWCASE_VISTA_CIRCUIT_ID = 202
+SHOWCASE_ENRICH_WORKERS = 4
+SHOWCASE_MAX_RETRIES = 3
+SHOWCASE_COOLDOWN_SECONDS = 20.0
+SHOWCASE_HOST_RE = re.compile(r"showcasecinemas\.co\.uk", re.I)
+SHOWCASE_UUID_RE = re.compile(
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I
+)
 
 FLARESOLVERR = os.environ.get("FLARESOLVERR_URL", "http://localhost:8191/v1")
 
@@ -90,14 +98,6 @@ VUE_ENRICH_WORKERS = 8
 
 VUE_SESSION_PAT = re.compile(r"/book-tickets/summary/(\d+)/(HO\d+)/(\d+)")
 CINEWORLD_SESSION_PAT = re.compile(r"/order/showtimes/(\d+-\d+)/")
-# ══ SHOWCASE ──────────────────────────────────────────────────────────────
-# Anything under showcasecinemas.co.uk that ends with a long numeric token is
-# treated as the session id. Long-number floor (≥5 digits) avoids false hits
-# on e.g. "/book-tickets/london/1234-film".
-SHOWCASE_HOST_PAT = re.compile(r"showcasecinemas\.co\.uk", re.I)
-SHOWCASE_SESSION_PAT = re.compile(
-    r"showcasecinemas\.co\.uk/[^\s?#]*?[/=](\d{5,})(?:[/?#]|$)", re.I
-)
 
 NON_MOVIE_SLUGS = {"coming-soon", "in-cinemas", "now-showing",
                    "streaming", "popular", "top-rated"}
@@ -158,7 +158,6 @@ FLICKS_COOKIES: Dict[str, str] = {}
 FLICKS_UA: str = USER_AGENT
 VUE_SESSION = None
 CW_GUEST_TOKEN = ""
-SHOWCASE_SESSION = None
 
 # ─── Watchdog ───────────────────────────────────────────────────────────
 _WATCHDOG_STOP = threading.Event()
@@ -501,24 +500,6 @@ def bootstrap_vue():
     print(f"  ✓ {len(sol.get('cookies', []))} cookies")
 
 
-# ══ SHOWCASE bootstrap ════════════════════════════════════════════════════
-def bootstrap_showcase():
-    global SHOWCASE_SESSION
-    print("\n▸ bootstrapping Showcase via FlareSolverr …")
-    sol = fs_solve(f"{SHOWCASE_WEB_BASE}/")
-    SHOWCASE_SESSION = cffi_requests.Session(impersonate="chrome124")
-    for c in sol.get("cookies", []):
-        SHOWCASE_SESSION.cookies.set(
-            c["name"], c["value"],
-            domain=c.get("domain", ".showcasecinemas.co.uk"),
-            path=c.get("path", "/"),
-        )
-    ua = sol.get("userAgent")
-    if ua:
-        SHOWCASE_SESSION.headers["User-Agent"] = ua
-    print(f"  ✓ {len(sol.get('cookies', []))} cookies")
-
-
 # ─── Sessions HTML parser ───────────────────────────────────────────────
 class SessionsHTMLParser(HTMLParser):
     def __init__(self):
@@ -662,6 +643,25 @@ def discover_top_movies(max_movies: Optional[int] = None,
     return movies_ordered
 
 
+# ─── Showcase URL helpers ──────────────────────────────────────────────
+def extract_showcase_uuid(url: str) -> Optional[str]:
+    """Return the first UUID on any *.showcasecinemas.co.uk URL.
+
+    Handles both direct ticketing URLs
+      https://tickets.showcasecinemas.co.uk/launch/ticketing/<uuid>
+    and Flicks redirect-wrapped ones:
+      https://www.flicks.co.uk/redirect/?url=https%3A%2F%2F…%2F<uuid>
+    by URL-unquoting first, then scanning for the UUID pattern.
+    """
+    if not url:
+        return None
+    raw = urllib.parse.unquote(url)
+    if not SHOWCASE_HOST_RE.search(raw):
+        return None
+    m = SHOWCASE_UUID_RE.search(raw)
+    return m.group(0).lower() if m else None
+
+
 # ─── Session scan ──────────────────────────────────────────────────────
 def fetch_region_sessions(movie_slug, region):
     html = flicks_get(
@@ -686,7 +686,7 @@ def scan_all_movies(movies):
     movie_data = {
         m["slug"]: {"slug": m["slug"], "title": m["title"],
                     "cineworld_sessions": {}, "vue_sessions": {},
-                    "showcase_sessions": {},          # ══ SHOWCASE
+                    "showcase_sessions": {},
                     "regions_found": set()}
         for m in movies
     }
@@ -737,19 +737,17 @@ def scan_all_movies(movies):
                             }
                             continue
 
-                        # ══ SHOWCASE ═══════════════════════════════════════
-                        if SHOWCASE_HOST_PAT.search(url):
-                            sh = SHOWCASE_SESSION_PAT.search(url)
-                            if sh:
-                                sid = sh.group(1)
-                                movie_data[movie["slug"]]["showcase_sessions"][sid] = {
-                                    "cinema": cinema.get("name", ""),
-                                    "time_24h": sess.get("time_24h") or "",
-                                    "time_display": sess.get("time_display") or "",
-                                    "formats": sess.get("formats", []),
-                                    "region": region,
-                                    "booking_url": url,
-                                }
+                        # ══ SHOWCASE ═════════════════════════════════════
+                        sc_uuid = extract_showcase_uuid(url)
+                        if sc_uuid:
+                            movie_data[movie["slug"]]["showcase_sessions"][sc_uuid] = {
+                                "cinema": cinema.get("name", ""),
+                                "time_24h": sess.get("time_24h") or "",
+                                "time_display": sess.get("time_display") or "",
+                                "formats": sess.get("formats", []),
+                                "region": region,
+                                "booking_url": url,
+                            }
                             continue
 
             if done % 50 == 0:
@@ -1070,75 +1068,92 @@ def enrich_vue_parallel(movies_data):
                     print(f"  ✗ Vue {futures[fut][1]}: {exc}")
 
 
-# ══ SHOWCASE enrichment ══════════════════════════════════════════════════
-def showcase_api_get(path):
-    r = SHOWCASE_SESSION.get(f"{SHOWCASE_API_BASE}{path}",
-                             headers=SHOWCASE_HEADERS, timeout=20)
+# ══ SHOWCASE enrichment (Peach seatpreview) ═════════════════════════════
+def _showcase_post(path: str, uuid: str) -> requests.Response:
+    """Single POST to tickets.showcasecinemas.co.uk. No auth, no cookies."""
+    headers = {
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "en-GB,en;q=0.9",
+        "Content-Type": "application/json",
+        "Origin": SHOWCASE_TICKETS_BASE,
+        "Referer": f"{SHOWCASE_TICKETS_BASE}/launch/ticketing/{uuid}",
+        "User-Agent": USER_AGENT,
+    }
+    return requests.post(
+        f"{SHOWCASE_TICKETS_BASE}{path}",
+        json={
+            "circuitId": SHOWCASE_VISTA_CIRCUIT_ID,
+            "boxofficeCircuitId": SHOWCASE_BOXOFFICE_CIRCUIT_ID,
+            "selectedLanguageCulture": "en-GB",
+        },
+        headers=headers,
+        timeout=18,
+    )
+
+
+def parse_showcase_seat_totals(data: Dict[str, Any]) -> Dict[str, int]:
+    """Parse a Peach seatpreview payload into {sold, total, available, ...}.
+
+    Showcase's Peach backend collapses Sold + permanent house/broken seats
+    under `isUnavailable=True`/`status=1`. We follow the same code mapping
+    used by the standalone extractor so counts stay consistent.
+    """
+    rows = (
+        (data.get("selectSeatsModel") or {})
+        .get("seatsLayoutModel", {})
+        .get("rows")
+        or []
+    )
+    total = available = sold = house = broken = reserved = 0
+    for raw_row in rows:
+        for s in raw_row.get("seats") or []:
+            if not s or not s.get("isASeat"):
+                continue
+            code = int(s.get("status") or 0)
+            is_unavail = bool(s.get("isUnavailable"))
+            total += 1
+            if code == 0 and not is_unavail:
+                available += 1
+            elif code == 2:
+                house += 1
+            elif code == 4:
+                broken += 1
+            elif code in (3, 5):
+                reserved += 1
+            else:
+                sold += 1
+    return {
+        "sold": sold,
+        "total": total,
+        "available": available,
+        "house": house,
+        "broken": broken,
+        "reserved": reserved,
+    }
+
+
+def fetch_showcase_seat_stats(uuid: str) -> Dict[str, int]:
+    """Fetch a single Showcase session's live seat availability."""
+    r = _showcase_post(f"/api/launch/seatpreview/{uuid}", uuid)
     r.raise_for_status()
-    return r.json()
+    data = r.json() if r.text.lstrip().startswith("{") else {}
+    return parse_showcase_seat_totals(data)
 
 
-def parse_showcase_seat_totals(data: Dict[str, Any]) -> Tuple[int, int]:
-    """Parse a Showcase seat-plan payload into (total, sold).
-
-    Showcase has cycled through a few JSON shapes over the years so we try
-    the common ones (Vue-style `seatRows`/`columns`, generic
-    `rows`/`seats`, and flat `seats` lists).
-    """
-    total = sold = 0
-
-    def _bump(state_str: Optional[str]):
-        nonlocal total, sold
-        if not state_str:
-            return
-        s = state_str.lower()
-        if s in ("empty", "gap", "aisle", "unavailable", "blocked", "no-seat"):
-            return
-        total += 1
-        if s in ("sold", "occupied", "taken", "booked"):
-            sold += 1
-
-    rows = data.get("seatRows") or data.get("rows") or data.get("seatRowsDto") or []
-    if isinstance(rows, list) and rows:
-        for row in rows:
-            if not isinstance(row, dict):
+def _fetch_showcase_with_retry(uuid: str) -> Dict[str, int]:
+    for attempt in range(SHOWCASE_MAX_RETRIES + 1):
+        try:
+            return fetch_showcase_seat_stats(uuid)
+        except requests.exceptions.HTTPError as exc:
+            code = exc.response.status_code if exc.response is not None else None
+            if code in (429, 500, 502, 503, 504) and attempt < SHOWCASE_MAX_RETRIES:
+                wait = (SHOWCASE_COOLDOWN_SECONDS if code == 429
+                        else min(SHOWCASE_COOLDOWN_SECONDS, 3.0 * (attempt + 1)))
+                print(f"  [showcase retry] HTTP {code} {uuid[:8]}… cooling {wait:.0f}s")
+                time.sleep(wait)
                 continue
-            cols = row.get("columns") or row.get("seats") or row.get("cells") or []
-            for col in cols or []:
-                if not isinstance(col, dict):
-                    continue
-                st = col.get("seatStatus")
-                if isinstance(st, int):
-                    if st == 3:
-                        continue
-                    total += 1
-                    if st == 1:
-                        sold += 1
-                else:
-                    _bump(col.get("seatStatus") or col.get("status")
-                          or col.get("state") or col.get("availability"))
-        return total, sold
-
-    flat = data.get("seats") or data.get("seatList") or []
-    if isinstance(flat, list):
-        for s in flat:
-            if not isinstance(s, dict):
-                continue
-            _bump(s.get("status") or s.get("state") or s.get("seatStatus"))
-
-    return total, sold
-
-
-def fetch_showcase_seat_stats(sid: str) -> Dict[str, int]:
-    """Fetch one Showcase session's seat availability.
-
-    Endpoint is `/api/sessions/{sid}/seats` — if Showcase ships a different
-    path in future, change this single line.
-    """
-    data = showcase_api_get(f"/sessions/{sid}/seats")
-    body = data.get("result") if isinstance(data.get("result"), dict) else data
-    total, sold = parse_showcase_seat_totals(body or {})
-    return {"sold": sold, "total": total}
+            raise
+    raise RuntimeError(f"Showcase max retries for {uuid}")
 
 
 def enrich_showcase_parallel(movies_data):
@@ -1159,7 +1174,7 @@ def enrich_showcase_parallel(movies_data):
     _update_watchdog(label="showcase-enrich", done=0, total=len(tasks))
 
     def do_one(info, sid):
-        stats = fetch_showcase_seat_stats(sid)
+        stats = _fetch_showcase_with_retry(sid)
         entry = info["showcase_sessions"][sid]
         entry["seats"] = stats
         entry["cinema_sc"] = entry.get("cinema", "")
@@ -1177,7 +1192,7 @@ def enrich_showcase_parallel(movies_data):
             except Exception as exc:
                 failed += 1
                 if failed <= 5:
-                    print(f"  ✗ Showcase {futures[fut][1]}: {exc}")
+                    print(f"  ✗ Showcase {futures[fut][1][:8]}…: {exc}")
 
     print(f"  ✓ Showcase: {done - failed}/{done} session(s) enriched")
 
@@ -1305,9 +1320,9 @@ def compute_summary(movie_info):
         })
     vue = _recompute_chain(vue_showtimes)
 
+    # Estimated ATPs for chains without live pricing
     vue_atp = vue["atp"]
     cw_atp = (vue_atp * 1.20) if vue_atp > 0 else 8.0
-    # ══ SHOWCASE price heuristic: sits between Vue and Cineworld in UK
     sh_atp = (vue_atp * 1.10) if vue_atp > 0 else 7.50
 
     # ── Cineworld ──────────────────────────────────────────────────────
@@ -1355,7 +1370,7 @@ def compute_summary(movie_info):
         "title": movie_info["title"],
         "vue": vue,
         "cineworld": cw,
-        "showcase": showcase,               # ══ SHOWCASE
+        "showcase": showcase,
         "combined": combined,
     }
 
@@ -1453,8 +1468,7 @@ def run_shard(args):
             enrich_vue_parallel(movies_data)
         except Exception as exc:
             print(f"  ⚠ Vue enrichment failed: {exc}")
-        try:                                             # ══ SHOWCASE
-            bootstrap_showcase()
+        try:
             enrich_showcase_parallel(movies_data)
         except Exception as exc:
             print(f"  ⚠ Showcase enrichment failed: {exc}")
@@ -1531,7 +1545,7 @@ def run_combine(args):
         "target_date": TARGET_DATE,
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "mode": args.mode_label,
-        "cinema_chains": ["Cineworld", "Vue", "Showcase"],   # ══ SHOWCASE
+        "cinema_chains": ["Cineworld", "Vue", "Showcase"],
         "top_n_movies": TOP_N_MOVIES,
         "data_sources": {
             "fresh_shards": len(paths),
@@ -1555,7 +1569,7 @@ def run_combine(args):
     index_path.write_text(json.dumps({
         "schema_version": 3,
         "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "cinema_chains": ["Cineworld", "Vue", "Showcase"],   # ══ SHOWCASE
+        "cinema_chains": ["Cineworld", "Vue", "Showcase"],
         "dates": sorted(dates.values(), key=lambda d: d["date"]),
     }, indent=2))
     print(f"  → {index_path} updated")
@@ -1612,12 +1626,8 @@ def run_full(args):
     print(f"\n▸ Vue enrichment …")
     enrich_vue_parallel(movies_data)
 
-    try:                                                 # ══ SHOWCASE
-        bootstrap_showcase()
-        print(f"\n▸ Showcase enrichment …")
-        enrich_showcase_parallel(movies_data)
-    except Exception as exc:
-        print(f"  ⚠ Showcase enrichment failed: {exc}")
+    print(f"\n▸ Showcase enrichment …")
+    enrich_showcase_parallel(movies_data)
 
     summaries = [compute_summary(info) for info in movies_data]
 
@@ -1629,7 +1639,7 @@ def run_full(args):
         "target_date": TARGET_DATE,
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "mode": "full",
-        "cinema_chains": ["Cineworld", "Vue", "Showcase"],   # ══ SHOWCASE
+        "cinema_chains": ["Cineworld", "Vue", "Showcase"],
         "top_n_movies": TOP_N_MOVIES,
         "movies": {s["title"]: s for s in summaries},
     }
