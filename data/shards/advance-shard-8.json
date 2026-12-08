@@ -1,0 +1,63 @@
+{
+  "schema_version": 2,
+  "target_date": "2026-12-09",
+  "shard": 8,
+  "total_shards": 10,
+  "generated_at": "2026-12-08T06:03:43Z",
+  "movies": {
+    "Sanjog": {
+      "slug": "sanjog",
+      "title": "Sanjog",
+      "vue": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
+      "cineworld": {
+        "shows": 1,
+        "tickets": 0,
+        "capacity": 124,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 1,
+          "advance_only": 0
+        },
+        "showtimes": [
+          {
+            "cinema": "Cineworld Feltham",
+            "time": "16:00",
+            "formats": [
+              "Punjabi"
+            ],
+            "showtime_id": "023-320321",
+            "seats": {
+              "sold": 0,
+              "total": 124
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          }
+        ]
+      },
+      "combined": {
+        "shows": 1,
+        "tickets": 0,
+        "capacity": 124,
+        "gross": 0.0,
+        "atp": 0.0,
+        "source_breakdown": {
+          "fresh": 1,
+          "advance_only": 0
+        }
+      }
+    }
+  }
+}
