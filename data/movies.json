@@ -1,48 +1,20 @@
 {
   "schema_version": 2,
-  "target_date": "2026-12-08",
-  "generated_at": "2026-12-08T06:05:20Z",
-  "match": null,
+  "target_date": "2026-12-24",
+  "generated_at": "2026-12-08T06:06:04Z",
+  "match": "king",
   "movies": [
     {
-      "slug": "train-2026",
-      "title": "Train 2026"
+      "slug": "king-of-salangpur",
+      "title": "King Of Salangpur"
     },
     {
-      "slug": "eetha",
-      "title": "Eetha"
+      "slug": "united-kingdom-of-kerala-ukok",
+      "title": "United Kingdom Of Kerala Ukok"
     },
     {
-      "slug": "maatrubhumi-may-war-rest-in-peace",
-      "title": "Maatrubhumi May War Rest In Peace"
-    },
-    {
-      "slug": "vrushakarma",
-      "title": "Vrushakarma"
-    },
-    {
-      "slug": "alias-rukmini",
-      "title": "Alias Rukmini"
-    },
-    {
-      "slug": "mayan-2026",
-      "title": "Mayan 2026"
-    },
-    {
-      "slug": "cosmic-samson",
-      "title": "Cosmic Samson"
-    },
-    {
-      "slug": "gunmaaster-g9",
-      "title": "Gunmaaster G9"
-    },
-    {
-      "slug": "sanjog",
-      "title": "Sanjog"
-    },
-    {
-      "slug": "yeh-prem-mol-liya",
-      "title": "Yeh Prem Mol Liya"
+      "slug": "king",
+      "title": "King"
     }
   ]
 }
