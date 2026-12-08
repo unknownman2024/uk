@@ -3,7 +3,7 @@
   "target_date": "2026-12-09",
   "shard": 5,
   "total_shards": 10,
-  "generated_at": "2026-12-08T13:03:20Z",
+  "generated_at": "2026-12-08T13:08:50Z",
   "movies": {
     "Mayan 2026": {
       "slug": "mayan-2026",
@@ -358,13 +358,13 @@
         ]
       },
       "cineworld": {
-        "shows": 24,
-        "tickets": 226,
-        "capacity": 4602,
+        "shows": 23,
+        "tickets": 212,
+        "capacity": 4541,
         "atp": 7.74,
-        "gross": 1749.24,
+        "gross": 1640.88,
         "source_breakdown": {
-          "fresh": 24,
+          "fresh": 23,
           "advance_only": 0
         },
         "showtimes": [
@@ -653,21 +653,6 @@
             "source": "fresh"
           },
           {
-            "cinema": "Cineworld South Ruislip",
-            "time": "20:00",
-            "formats": [
-              "Laser",
-              "Malayalam"
-            ],
-            "showtime_id": "106-140250",
-            "seats": {
-              "sold": 14,
-              "total": 61
-            },
-            "estimated_price": 7.74,
-            "source": "fresh"
-          },
-          {
             "cinema": "Cineworld Stoke-on-Trent",
             "time": "19:50",
             "formats": [
@@ -714,25 +699,90 @@
         ]
       },
       "showcase": {
-        "shows": 0,
-        "tickets": 0,
-        "capacity": 0,
-        "atp": 0.0,
-        "gross": 0.0,
+        "shows": 4,
+        "tickets": 50,
+        "capacity": 542,
+        "atp": 7.1,
+        "gross": 355.0,
         "source_breakdown": {
-          "fresh": 0,
+          "fresh": 4,
           "advance_only": 0
         },
-        "showtimes": []
+        "showtimes": [
+          {
+            "cinema": "Showcase de Lux Leicester",
+            "time": "19:00",
+            "formats": [],
+            "session_id": "7d115128-6318-5ac9-8c69-c666c33fa286",
+            "seats": {
+              "sold": 7,
+              "total": 100,
+              "available": 93,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 7.1,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Showcase de Lux Leicester",
+            "time": "20:50",
+            "formats": [],
+            "session_id": "3878e5d0-8e41-5ceb-9b29-d383a3d24cfe",
+            "seats": {
+              "sold": 5,
+              "total": 124,
+              "available": 119,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 7.1,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Showcase de Lux Leicester",
+            "time": "21:50",
+            "formats": [],
+            "session_id": "da3d8294-273c-5bf5-a479-ac91ab308810",
+            "seats": {
+              "sold": 22,
+              "total": 194,
+              "available": 172,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 7.1,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Showcase de Lux Reading",
+            "time": "21:15",
+            "formats": [],
+            "session_id": "49bba0fe-6ce1-5a5c-a4bd-d0b7e6a13f31",
+            "seats": {
+              "sold": 16,
+              "total": 124,
+              "available": 108,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 7.1,
+            "source": "fresh"
+          }
+        ]
       },
       "combined": {
-        "shows": 45,
-        "tickets": 345,
-        "capacity": 6879,
-        "gross": 2516.55,
-        "atp": 7.29,
+        "shows": 48,
+        "tickets": 381,
+        "capacity": 7360,
+        "gross": 2763.19,
+        "atp": 7.25,
         "source_breakdown": {
-          "fresh": 45,
+          "fresh": 48,
           "advance_only": 0
         }
       }
