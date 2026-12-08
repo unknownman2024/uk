@@ -1,9 +1,9 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "target_date": "2026-12-09",
   "shard": 4,
   "total_shards": 10,
-  "generated_at": "2026-12-08T06:03:41Z",
+  "generated_at": "2026-12-08T13:02:59Z",
   "movies": {
     "Alias Rukmini": {
       "slug": "alias-rukmini",
@@ -22,10 +22,10 @@
       },
       "cineworld": {
         "shows": 4,
-        "tickets": 24,
+        "tickets": 27,
         "capacity": 583,
         "atp": 8.0,
-        "gross": 192.0,
+        "gross": 216.0,
         "source_breakdown": {
           "fresh": 4,
           "advance_only": 0
@@ -39,7 +39,7 @@
             ],
             "showtime_id": "060-236511",
             "seats": {
-              "sold": 8,
+              "sold": 9,
               "total": 180
             },
             "estimated_price": 8.0,
@@ -54,7 +54,7 @@
             ],
             "showtime_id": "118-70726",
             "seats": {
-              "sold": 6,
+              "sold": 8,
               "total": 145
             },
             "estimated_price": 8.0,
@@ -90,11 +90,23 @@
           }
         ]
       },
+      "showcase": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
       "combined": {
         "shows": 4,
-        "tickets": 24,
+        "tickets": 27,
         "capacity": 583,
-        "gross": 192.0,
+        "gross": 216.0,
         "atp": 8.0,
         "source_breakdown": {
           "fresh": 4,
