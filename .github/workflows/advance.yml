@@ -1,11 +1,13 @@
+
 name: Advance (UK tomorrow)
 
 on:
   workflow_dispatch:
   schedule:
-    - cron: '0 6 * * *'          # 06:00 UTC daily
+    - cron: '0 6 * * *'
   push:
-    branches: [ main ]
+    branches:
+      - main
     paths:
       - 'main.py'
       - 'requirements.txt'
@@ -24,130 +26,205 @@ env:
 jobs:
   discover:
     runs-on: ubuntu-latest
+
     services:
       flaresolverr:
         image: flaresolverr/flaresolverr:latest
-        ports: [ 8191:8191 ]
+        ports:
+          - 8191:8191
         env:
           LOG_LEVEL: info
+
     outputs:
       target_date: ${{ steps.disc.outputs.target_date }}
       shard_indices: ${{ steps.disc.outputs.shard_indices }}
+      shard_count: ${{ steps.disc.outputs.shard_count }}
+
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
+        with:
+          fetch-depth: 0
+
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
+
       - run: pip install -r requirements.txt
+
       - name: Wait for FlareSolverr
         run: |
           for i in $(seq 1 40); do
             curl -sf http://localhost:8191/health >/dev/null && exit 0
             sleep 2
-          done; exit 1
+          done
+          exit 1
+
       - name: Discover movies (UK tomorrow)
         id: disc
         run: |
           mkdir -p data/shards data/advance
+
           python main.py --mode discover --output data/movies.json
-          echo "target_date=$(jq -r '.target_date' data/movies.json)" >> $GITHUB_OUTPUT
+
+          echo "target_date=$(jq -r '.target_date' data/movies.json)" >> "$GITHUB_OUTPUT"
+
           count=$(jq '.movies | length' data/movies.json)
-          echo "shard_indices=$(python3 -c "import json;print(json.dumps(list(range($count))))")" >> $GITHUB_OUTPUT
+
+          echo "shard_count=$count" >> "$GITHUB_OUTPUT"
+
+          python3 -c "import json; print('shard_indices=' + json.dumps(list(range($count))))" >> "$GITHUB_OUTPUT"
+
       - name: Commit movies list
         run: |
-          git config user.name  "github-actions[bot]"
+          git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           git add data/movies.json
+
           git diff --cached --quiet && exit 0
+
           git commit -m "chore(advance): discover movies for ${{ steps.disc.outputs.target_date }}"
+
           for i in 1 2 3 4 5; do
-            git pull --rebase --autostash origin "${GITHUB_REF_NAME}" \
-              && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            git pull --rebase --autostash origin "${GITHUB_REF_NAME}" &&
+            git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+
             sleep $((i*3))
-          done; exit 1
+          done
+
+          exit 1
 
   shard:
     needs: discover
-    if: needs.discover.outputs.shard_indices != '[]'
+    if: needs.discover.outputs.shard_count != '0'
+
     runs-on: ubuntu-latest
+
     strategy:
       fail-fast: false
       matrix:
         shard: ${{ fromJson(needs.discover.outputs.shard_indices) }}
+
     services:
       flaresolverr:
         image: flaresolverr/flaresolverr:latest
-        ports: [ 8191:8191 ]
+        ports:
+          - 8191:8191
         env:
           LOG_LEVEL: info
+
     env:
       TARGET_DATE: ${{ needs.discover.outputs.target_date }}
+      SHARD_COUNT: ${{ needs.discover.outputs.shard_count }}
+
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
+        with:
+          fetch-depth: 0
+
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
+
       - run: pip install -r requirements.txt
+
       - name: Wait for FlareSolverr
         run: |
           for i in $(seq 1 40); do
             curl -sf http://localhost:8191/health >/dev/null && exit 0
             sleep 2
-          done; exit 1
+          done
+          exit 1
+
+      - name: Get movies list
+        run: |
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+
+          test -f data/movies.json || {
+            echo "data/movies.json missing"
+            exit 1
+          }
+
       - name: Run shard ${{ matrix.shard }}
         run: |
           python main.py --mode shard \
-            --shard ${{ matrix.shard }} \
-            --total-shards ${{ needs.discover.outputs.shard_indices && length(fromJson(needs.discover.outputs.shard_indices)) || 10 }} \
+            --shard "${{ matrix.shard }}" \
+            --total-shards "$SHARD_COUNT" \
             --movies-file data/movies.json \
-            --shard-output data/shards/advance-shard-${{ matrix.shard }}.json
+            --shard-output "data/shards/advance-shard-${{ matrix.shard }}.json"
+
       - name: Commit shard
         run: |
-          git config user.name  "github-actions[bot]"
+          git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/shards/advance-shard-${{ matrix.shard }}.json
+
+          git add "data/shards/advance-shard-${{ matrix.shard }}.json"
+
           git diff --cached --quiet && exit 0
-          git commit -m "chore(advance): shard ${{ matrix.shard }} for ${{ env.TARGET_DATE }}"
+
+          git commit -m "chore(advance): shard ${{ matrix.shard }} for $TARGET_DATE"
+
           for i in 1 2 3 4 5; do
-            git pull --rebase --autostash origin "${GITHUB_REF_NAME}" \
-              && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            git pull --rebase --autostash origin "${GITHUB_REF_NAME}" &&
+            git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+
             sleep $((i*3))
-          done; exit 1
+          done
+
+          exit 1
 
   combine:
-    needs: [ discover, shard ]
-    if: always() && needs.discover.outputs.target_date != ''
+    needs:
+      - discover
+      - shard
+
+    if: always() && needs.discover.outputs.target_date != '' && needs.shard.result == 'success'
+
     runs-on: ubuntu-latest
+
     env:
       TARGET_DATE: ${{ needs.discover.outputs.target_date }}
+
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
+        with:
+          fetch-depth: 0
+
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
+
       - run: pip install -r requirements.txt
+
       - name: Combine
         run: |
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+
           python main.py --mode combine \
             --shards-glob 'data/shards/advance-shard-*.json' \
             --output data/advance \
             --merge-from data/advance \
             --mode-label advance
+
       - name: Commit final
         run: |
-          git config user.name  "github-actions[bot]"
+          git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           git add data/advance/
+
           git diff --cached --quiet && exit 0
-          git commit -m "chore(advance): publish ${{ env.TARGET_DATE }}"
+
+          git commit -m "chore(advance): publish $TARGET_DATE"
+
           for i in 1 2 3 4 5; do
-            git pull --rebase --autostash origin "${GITHUB_REF_NAME}" \
-              && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            git pull --rebase --autostash origin "${GITHUB_REF_NAME}" &&
+            git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+
             sleep $((i*3))
-          done; exit 1
+          done
+
+          exit 1
