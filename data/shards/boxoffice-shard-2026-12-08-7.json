@@ -1,0 +1,95 @@
+{
+  "schema_version": 2,
+  "target_date": "2026-12-08",
+  "shard": 7,
+  "total_shards": 10,
+  "generated_at": "2026-12-08T06:06:34Z",
+  "movies": {
+    "Gunmaaster G9": {
+      "slug": "gunmaaster-g9",
+      "title": "Gunmaaster G9",
+      "vue": {
+        "shows": 1,
+        "tickets": 14,
+        "capacity": 137,
+        "atp": 5.49,
+        "gross": 76.86,
+        "source_breakdown": {
+          "fresh": 1,
+          "advance_only": 0
+        },
+        "showtimes": [
+          {
+            "cinema": "Vue Cinemas Birmingham",
+            "cinema_id": "10015",
+            "time": "11:00",
+            "formats": [
+              "Hindi"
+            ],
+            "session_id": "827653",
+            "seats": {
+              "sold": 14,
+              "total": 137
+            },
+            "price": 5.49,
+            "source": "fresh"
+          }
+        ]
+      },
+      "cineworld": {
+        "shows": 2,
+        "tickets": 6,
+        "capacity": 145,
+        "atp": 6.59,
+        "gross": 39.54,
+        "source_breakdown": {
+          "fresh": 2,
+          "advance_only": 0
+        },
+        "showtimes": [
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "13:10",
+            "formats": [
+              "Hindi",
+              "Laser"
+            ],
+            "showtime_id": "118-70457",
+            "seats": {
+              "sold": 4,
+              "total": 84
+            },
+            "estimated_price": 6.59,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld South Ruislip",
+            "time": "11:00",
+            "formats": [
+              "Hindi",
+              "Laser"
+            ],
+            "showtime_id": "106-140244",
+            "seats": {
+              "sold": 2,
+              "total": 61
+            },
+            "estimated_price": 6.59,
+            "source": "fresh"
+          }
+        ]
+      },
+      "combined": {
+        "shows": 3,
+        "tickets": 20,
+        "capacity": 282,
+        "gross": 116.4,
+        "atp": 5.82,
+        "source_breakdown": {
+          "fresh": 3,
+          "advance_only": 0
+        }
+      }
+    }
+  }
+}
