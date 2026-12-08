@@ -1,19 +1,19 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "target_date": "2026-12-09",
   "shard": 9,
   "total_shards": 10,
-  "generated_at": "2026-12-08T06:03:44Z",
+  "generated_at": "2026-12-08T13:03:17Z",
   "movies": {
     "Yeh Prem Mol Liya": {
       "slug": "yeh-prem-mol-liya",
       "title": "Yeh Prem Mol Liya",
       "vue": {
         "shows": 16,
-        "tickets": 38,
+        "tickets": 39,
         "capacity": 2342,
-        "atp": 7.29,
-        "gross": 277.12,
+        "atp": 7.34,
+        "gross": 286.11,
         "source_breakdown": {
           "fresh": 16,
           "advance_only": 0
@@ -105,7 +105,7 @@
             ],
             "session_id": "512518",
             "seats": {
-              "sold": 2,
+              "sold": 3,
               "total": 27
             },
             "price": 8.99,
@@ -272,8 +272,8 @@
         "shows": 14,
         "tickets": 35,
         "capacity": 1864,
-        "atp": 8.75,
-        "gross": 306.25,
+        "atp": 8.81,
+        "gross": 308.35,
         "source_breakdown": {
           "fresh": 14,
           "advance_only": 0
@@ -290,7 +290,7 @@
               "sold": 2,
               "total": 138
             },
-            "estimated_price": 8.75,
+            "estimated_price": 8.81,
             "source": "fresh"
           },
           {
@@ -304,7 +304,7 @@
               "sold": 0,
               "total": 90
             },
-            "estimated_price": 8.75,
+            "estimated_price": 8.81,
             "source": "fresh"
           },
           {
@@ -318,7 +318,7 @@
               "sold": 7,
               "total": 90
             },
-            "estimated_price": 8.75,
+            "estimated_price": 8.81,
             "source": "fresh"
           },
           {
@@ -332,7 +332,7 @@
               "sold": 2,
               "total": 116
             },
-            "estimated_price": 8.75,
+            "estimated_price": 8.81,
             "source": "fresh"
           },
           {
@@ -346,7 +346,7 @@
               "sold": 5,
               "total": 111
             },
-            "estimated_price": 8.75,
+            "estimated_price": 8.81,
             "source": "fresh"
           },
           {
@@ -361,7 +361,7 @@
               "sold": 2,
               "total": 117
             },
-            "estimated_price": 8.75,
+            "estimated_price": 8.81,
             "source": "fresh"
           },
           {
@@ -376,7 +376,7 @@
               "sold": 1,
               "total": 156
             },
-            "estimated_price": 8.75,
+            "estimated_price": 8.81,
             "source": "fresh"
           },
           {
@@ -391,7 +391,7 @@
               "sold": 0,
               "total": 155
             },
-            "estimated_price": 8.75,
+            "estimated_price": 8.81,
             "source": "fresh"
           },
           {
@@ -406,7 +406,7 @@
               "sold": 2,
               "total": 173
             },
-            "estimated_price": 8.75,
+            "estimated_price": 8.81,
             "source": "fresh"
           },
           {
@@ -421,7 +421,7 @@
               "sold": 5,
               "total": 49
             },
-            "estimated_price": 8.75,
+            "estimated_price": 8.81,
             "source": "fresh"
           },
           {
@@ -436,7 +436,7 @@
               "sold": 2,
               "total": 49
             },
-            "estimated_price": 8.75,
+            "estimated_price": 8.81,
             "source": "fresh"
           },
           {
@@ -451,7 +451,7 @@
               "sold": 6,
               "total": 137
             },
-            "estimated_price": 8.75,
+            "estimated_price": 8.81,
             "source": "fresh"
           },
           {
@@ -465,7 +465,7 @@
               "sold": 0,
               "total": 331
             },
-            "estimated_price": 8.75,
+            "estimated_price": 8.81,
             "source": "fresh"
           },
           {
@@ -480,17 +480,29 @@
               "sold": 1,
               "total": 152
             },
-            "estimated_price": 8.75,
+            "estimated_price": 8.81,
             "source": "fresh"
           }
         ]
       },
+      "showcase": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
       "combined": {
         "shows": 30,
-        "tickets": 73,
+        "tickets": 74,
         "capacity": 4206,
-        "gross": 583.37,
-        "atp": 7.99,
+        "gross": 594.46,
+        "atp": 8.03,
         "source_breakdown": {
           "fresh": 30,
           "advance_only": 0
