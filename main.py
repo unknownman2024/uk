@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """
-Merged Cineworld + Vue UK — Top 2 Indian movies for 2026-12-08
+Merged Cineworld + Vue UK — Top 5 Indian movies for 2026-12-08
 
-Cineworld enrichment now uses 3-phase cooldown/retry:
-  Phase 1 — parallel fast (6 workers). Any 429 → break, cooldown, refresh token.
-  Phase 2 — sequential slow mode (3s gap), 2 attempts each, 20s cooldown per 429.
-  Phase 3 — final retry for still-failed showtimes.
-
-Config:
-  TOP_N_MOVIES = 5
-  CW_COOLDOWN_SECONDS = 20
-  CW_SLOW_GAP_SECONDS = 3
+Fixes the 150/365 hang:
+  • Flicks HTTP now goes through curl_cffi (libcurl), which enforces a hard
+    TOTAL-REQUEST timeout (CURLOPT_TIMEOUT). requests' per-read timeout never
+    fires on slow-drip proxies, which was causing the hang.
+  • SOCKS proxies are passed as socks4:// scheme (not http://) — passing
+    SOCKS as http:// hangs the CONNECT handshake.
+  • Zero-tolerance for proxies that fail on first use — drops bad proxies
+    after 1 attempt instead of waiting for 8.
+  • Background watchdog logs every 15s: rate, ETA, pool health.
 """
 
 import json
@@ -34,7 +34,7 @@ from bs4 import BeautifulSoup
 from curl_cffi import requests as cffi_requests
 
 # ─── config ────────────────────────────────────────────────────────────────
-TARGET_DATE = "2026-12-09"
+TARGET_DATE = "2026-12-08"
 OUTPUT_DIR = "data/advance"
 TOP_N_MOVIES = 5
 
@@ -45,18 +45,20 @@ CINEWORLD_WEB_BASE = "https://web.cineworld.co.uk"
 CINEWORLD_API_BASE = "https://digital-api.cineworld.co.uk"
 FLARESOLVERR = "http://localhost:8191/v1"
 
-# Flicks
+# Flicks — timeouts now HARD enforced by curl_cffi (total request time)
 FLICKS_WORKERS = 15
 FLICKS_MAX_PAGES = 3
 FLICKS_DELAY = 0.3
-FLICKS_MAX_PROXY_ATTEMPTS = 10
-FLICKS_DIRECT_RETRIES = 3
+FLICKS_MAX_PROXY_ATTEMPTS = 4     # was 10 — hard timeout makes 4 plenty
+FLICKS_PROXY_TIMEOUT = 12         # hard total timeout per proxied request
+FLICKS_DIRECT_TIMEOUT = 15
+FLICKS_DIRECT_RETRIES = 2
 FLICKS_LAST_RESORT_BACKOFF = 30.0
 
-# Cineworld — 3-phase cooldown/retry
+# Cineworld — 3-phase cooldown/retry (unchanged)
 CW_ENRICH_WORKERS = 6
-CW_COOLDOWN_SECONDS = 20.0   # sleep after a 429 before next attempt
-CW_SLOW_GAP_SECONDS = 3.0    # delay between sequential requests in phase 2 / 3
+CW_COOLDOWN_SECONDS = 20.0
+CW_SLOW_GAP_SECONDS = 3.0
 
 # Vue
 VUE_ENRICH_WORKERS = 8
@@ -125,17 +127,56 @@ VUE_SESSION = None
 CW_GUEST_TOKEN = ""
 
 
+# ─── Watchdog ───────────────────────────────────────────────────────────
+_WATCHDOG_STOP = threading.Event()
+_WATCHDOG_STATE = {"label": "", "done": 0, "total": 0, "t0": 0.0}
+
+
+def _start_watchdog():
+    def loop():
+        last_done, last_t = 0, time.time()
+        while not _WATCHDOG_STOP.wait(15):
+            now = time.time()
+            label = _WATCHDOG_STATE["label"]
+            done = _WATCHDOG_STATE["done"]
+            total = _WATCHDOG_STATE["total"]
+            rate = (done - last_done) / max(1e-9, now - last_t)
+            elapsed = now - _WATCHDOG_STATE["t0"]
+            eta = (total - done) / rate if rate > 0 else -1
+            print(f"  ⏱ [{label}] {done}/{total} "
+                  f"({rate:.1f}/s, elapsed={elapsed:.0f}s, "
+                  f"ETA={eta:.0f}s) pool={_PROXY_POOL.summary()}", flush=True)
+            last_done, last_t = done, now
+
+    t = threading.Thread(target=loop, daemon=True)
+    t.start()
+    return t
+
+
+def _update_watchdog(label=None, done=None, total=None):
+    if label is not None:
+        _WATCHDOG_STATE["label"] = label
+        _WATCHDOG_STATE["t0"] = time.time()
+    if done is not None:
+        _WATCHDOG_STATE["done"] = done
+    if total is not None:
+        _WATCHDOG_STATE["total"] = total
+
+
 # ─── Proxy pool ─────────────────────────────────────────────────────────
 @dataclass
 class ProxyEntry:
     host: str
     port: int
-    protocol: str
+    protocol: str       # "http" or "socks"
     attempts: int = 0
     failures: int = 0
     successes: int = 0
 
     def url(self) -> str:
+        """Return the correct scheme. Passing SOCKS as http:// hangs CONNECT."""
+        if self.protocol == "socks":
+            return f"socks4://{self.host}:{self.port}"
         return f"http://{self.host}:{self.port}"
 
 
@@ -208,7 +249,7 @@ class UKProxyPool:
                     port = item.get("port")
                     proto = (item.get("protocol") or "http").lower()
                     if host and port:
-                        add(str(host), int(port), proto)
+                        add(str(host), int(port), "socks" if "socks" in proto else "http")
                 print(f"  ✓ {url.split('/')[-1]}: {len(entries)} total")
             else:
                 proto = "socks" if "socks" in url else "http"
@@ -224,7 +265,10 @@ class UKProxyPool:
         print(f"  ✓ Pool ready: {len(entries)} candidate(s)")
 
     def _is_alive(self, e):
-        return e.successes > 0 or e.failures < self.FAILURE_THRESHOLD
+        # Zero-tolerance until first success — drops hanging proxies fast
+        if e.successes > 0:
+            return e.failures < self.FAILURE_THRESHOLD
+        return e.failures < 1
 
     def next(self):
         self._load()
@@ -270,12 +314,24 @@ class UKProxyPool:
 _PROXY_POOL = UKProxyPool()
 
 
-# ─── Flicks HTTP ────────────────────────────────────────────────────────
-def _do_get(url, headers, proxy):
-    kw = {"headers": headers, "timeout": 20}
-    if proxy is not None:
-        kw["proxies"] = {"http": proxy.url(), "https": proxy.url()}
-    return requests.get(url, **kw)
+# ─── Flicks HTTP (curl_cffi — hard timeout) ─────────────────────────────
+def _do_get(url, headers, proxy=None, timeout=15):
+    """
+    curl_cffi enforces CURLOPT_TIMEOUT — a hard TOTAL-REQUEST deadline.
+    Unlike requests' per-read timeout, this fires even when a proxy
+    drips bytes slowly or holds the connection open indefinitely.
+    """
+    session = cffi_requests.Session(impersonate="chrome131")
+    try:
+        kw = {"headers": headers, "timeout": timeout, "allow_redirects": True}
+        if proxy is not None:
+            kw["proxies"] = {"http": proxy.url(), "https": proxy.url()}
+        return session.get(url, **kw)
+    finally:
+        try:
+            session.close()
+        except Exception:
+            pass
 
 
 def flicks_get(url, is_ajax=False, geo_region=None, referer=None,
@@ -301,7 +357,7 @@ def flicks_get(url, is_ajax=False, geo_region=None, referer=None,
     # Phase A: direct
     for attempt in range(FLICKS_DIRECT_RETRIES):
         try:
-            r = _do_get(url, headers, None)
+            r = _do_get(url, headers, None, timeout=FLICKS_DIRECT_TIMEOUT)
             if r.status_code in (403, 429):
                 break
             if r.status_code >= 500:
@@ -311,15 +367,13 @@ def flicks_get(url, is_ajax=False, geo_region=None, referer=None,
                 break
             r.raise_for_status()
             return r.text
-        except (requests.Timeout, requests.ConnectionError):
+        except Exception:
             if attempt < FLICKS_DIRECT_RETRIES - 1:
                 time.sleep(1.2 * (2 ** attempt))
                 continue
             break
-        except Exception:
-            break
 
-    # Phase B: proxies
+    # Phase B: proxies — hard 12s deadline each
     tried: Set[Tuple[str, int]] = set()
     for _ in range(FLICKS_MAX_PROXY_ATTEMPTS):
         proxy = _PROXY_POOL.next()
@@ -327,10 +381,10 @@ def flicks_get(url, is_ajax=False, geo_region=None, referer=None,
             break
         key = (proxy.host, proxy.port)
         if key in tried:
-            break
+            continue
         tried.add(key)
         try:
-            r = _do_get(url, headers, proxy)
+            r = _do_get(url, headers, proxy, timeout=FLICKS_PROXY_TIMEOUT)
             if r.status_code in (403, 429) or r.status_code >= 500:
                 _PROXY_POOL.mark_failure(proxy)
                 continue
@@ -341,7 +395,7 @@ def flicks_get(url, is_ajax=False, geo_region=None, referer=None,
             _PROXY_POOL.mark_failure(proxy)
             continue
 
-    # Phase C: FlareSolverr
+    # Phase C: FlareSolverr fallback
     if flaresolverr_fallback:
         try:
             sol = fs_solve(url, max_timeout_ms=60000)
@@ -351,10 +405,10 @@ def flicks_get(url, is_ajax=False, geo_region=None, referer=None,
         except Exception:
             pass
 
-    # Phase D: direct with long backoff
+    # Phase D: direct last resort
     for attempt in range(2):
         try:
-            r = _do_get(url, headers, None)
+            r = _do_get(url, headers, None, timeout=20)
             if r.status_code in (403, 429):
                 time.sleep(FLICKS_LAST_RESORT_BACKOFF * (attempt + 1))
                 continue
@@ -580,6 +634,8 @@ def scan_all_movies(movies):
     print(f"\n▸ Session scan: {len(movies)} movies × {len(REGIONS_TO_TRY)} regions = "
           f"{total_tasks} requests")
     print(f"  Proxy pool: {_PROXY_POOL.summary()}")
+    print(f"  Hard timeout: {FLICKS_PROXY_TIMEOUT}s per proxied request "
+          f"(enforced by curl_cffi)")
 
     movie_data = {
         m["slug"]: {
@@ -594,6 +650,8 @@ def scan_all_movies(movies):
     done = 0
     empty = 0
 
+    _update_watchdog(label="scan", done=0, total=total_tasks)
+
     with ThreadPoolExecutor(max_workers=FLICKS_WORKERS) as pool:
         futures = {
             pool.submit(fetch_region_sessions, m["slug"], r): (m, r)
@@ -602,6 +660,7 @@ def scan_all_movies(movies):
         for fut in as_completed(futures):
             movie, region = futures[fut]
             done += 1
+            _update_watchdog(done=done)
             try:
                 cinemas = fut.result()
             except Exception:
@@ -679,8 +738,6 @@ def fetch_cineworld_guest_token():
 
 
 def cineworld_ocapi_get(path, token):
-    """Direct OCAPI call. Raises requests.exceptions.HTTPError on non-2xx,
-    letting callers detect 429 via exc.response.status_code."""
     r = requests.get(f"{CINEWORLD_API_BASE}{path}", headers={
         **CINEWORLD_HEADERS,
         "Authorization": f"Bearer {token}",
@@ -690,7 +747,6 @@ def cineworld_ocapi_get(path, token):
 
 
 def fetch_cineworld_seat_stats_direct(sid, token):
-    """Fetch one showtime's seat stats. Raises HTTPError on 429 — caller decides."""
     data = cineworld_ocapi_get(
         f"/ocapi/v1/showtimes/{sid}/seat-availability", token
     )
@@ -702,16 +758,9 @@ def fetch_cineworld_seat_stats_direct(sid, token):
 
 
 def enrich_cineworld_three_phase(movies_data):
-    """
-    Cineworld seat enrichment with 3-phase cooldown/retry:
-      Phase 1 — parallel fast, 6 workers. Any 429 → break to phase 2 with cooldown.
-      Phase 2 — sequential slow mode, 2 attempts each, 20s cooldown per 429,
-                3s gap between requests, token refresh per 429.
-      Phase 3 — final sequential pass for anything still failing.
-    """
+    """3-phase cooldown/retry (unchanged from previous version)."""
     global CW_GUEST_TOKEN
 
-    # Collect unique (info, sid) tasks — dedupe across movies
     tasks: List[Tuple[Dict[str, Any], str]] = []
     seen_sids: Set[str] = set()
     for info in movies_data:
@@ -726,8 +775,7 @@ def enrich_cineworld_three_phase(movies_data):
         return
 
     print(f"  ▸ Cineworld enrichment: {len(tasks)} session(s) "
-          f"(3-phase, cooldown={CW_COOLDOWN_SECONDS:.0f}s, "
-          f"gap={CW_SLOW_GAP_SECONDS:.1f}s)")
+          f"(3-phase, cooldown={CW_COOLDOWN_SECONDS:.0f}s, gap={CW_SLOW_GAP_SECONDS:.1f}s)")
 
     phase1_failed: List[Tuple[Dict[str, Any], str]] = []
     phase2_failed: List[Tuple[Dict[str, Any], str]] = []
@@ -741,13 +789,13 @@ def enrich_cineworld_three_phase(movies_data):
         entry["time_ocapi"] = entry.get("time_24h", "")
         entry["formats_ocapi"] = entry.get("formats", [])
 
-    def refresh_token(hint_sid):
+    def refresh_token():
         global CW_GUEST_TOKEN
         try:
             CW_GUEST_TOKEN = fetch_cineworld_guest_token()
             print(f"  ⟳ Cineworld token refreshed")
         except Exception as exc:
-            print(f"  ⚠ token refresh failed: {exc} (keeping old token)")
+            print(f"  ⚠ token refresh failed: {exc}")
 
     def is_429(exc):
         return (isinstance(exc, requests.exceptions.HTTPError)
@@ -759,12 +807,11 @@ def enrich_cineworld_three_phase(movies_data):
             return exc.response.status_code
         return None
 
-    # ═════════════════════════════════════════════════════════════════════
-    # Phase 1 — parallel fast
-    # ═════════════════════════════════════════════════════════════════════
+    # Phase 1
     workers_p1 = min(CW_ENRICH_WORKERS, 6)
     print(f"  [phase 1] parallel: {len(tasks)} show(s), {workers_p1} workers")
     hit_429_p1 = False
+    _update_watchdog(label="cw-phase1", done=0, total=len(tasks))
 
     with ThreadPoolExecutor(max_workers=workers_p1) as pool:
         futures = {
@@ -775,6 +822,7 @@ def enrich_cineworld_three_phase(movies_data):
         for fut in as_completed(futures):
             info, sid = futures[fut]
             done += 1
+            _update_watchdog(done=done)
             try:
                 stats = fut.result()
                 apply_result(info, sid, stats)
@@ -785,31 +833,25 @@ def enrich_cineworld_three_phase(movies_data):
                 phase1_failed.append((info, sid))
             except Exception:
                 phase1_failed.append((info, sid))
-            if done % 20 == 0:
-                print(f"    … {done}/{len(tasks)} · loaded={loaded} · "
-                      f"failed={len(phase1_failed)}")
 
-    print(f"  [phase 1] done: {loaded}/{len(tasks)} OK · "
-          f"{len(phase1_failed)} failed")
-
+    print(f"  [phase 1] done: {loaded}/{len(tasks)} OK · {len(phase1_failed)} failed")
     if not phase1_failed:
         print(f"  ✓ All {loaded} sessions enriched")
         return
 
-    # Cooldown + token refresh before phase 2 if we saw a 429
     if hit_429_p1:
         wait_s = max(1.0, CW_COOLDOWN_SECONDS)
         print(f"  ⏸ 429 seen in phase 1 — cooling {wait_s:.0f}s before slow mode")
         time.sleep(wait_s)
-        refresh_token(phase1_failed[0][1])
+        refresh_token()
 
-    # ═════════════════════════════════════════════════════════════════════
-    # Phase 2 — sequential slow mode
-    # ═════════════════════════════════════════════════════════════════════
+    # Phase 2
     print(f"  [phase 2] slow: {len(phase1_failed)} show(s), "
           f"2 attempts each, gap {CW_SLOW_GAP_SECONDS:.1f}s")
+    _update_watchdog(label="cw-phase2", done=0, total=len(phase1_failed))
 
     for idx, (info, sid) in enumerate(phase1_failed):
+        _update_watchdog(done=idx + 1)
         success = False
         for attempt in range(1, 3):
             try:
@@ -822,13 +864,11 @@ def enrich_cineworld_three_phase(movies_data):
                 code = status_code(exc)
                 if code == 429:
                     wait_s = max(1.0, CW_COOLDOWN_SECONDS)
-                    print(f"  ⏸ {sid} 429 — cooling {wait_s:.0f}s "
-                          f"(attempt {attempt}/2)")
+                    print(f"  ⏸ {sid} 429 — cooling {wait_s:.0f}s (attempt {attempt}/2)")
                     time.sleep(wait_s)
-                    refresh_token(sid)
+                    refresh_token()
                     continue
                 if code in (500, 502, 503, 504) and attempt < 2:
-                    print(f"  ⏸ {sid} HTTP {code} — retry in 2s (attempt {attempt}/2)")
                     time.sleep(2.0)
                     continue
                 break
@@ -839,29 +879,21 @@ def enrich_cineworld_three_phase(movies_data):
                 break
         if not success:
             phase2_failed.append((info, sid))
-
-        # Slow gap between requests
         if idx < len(phase1_failed) - 1:
             time.sleep(CW_SLOW_GAP_SECONDS)
 
-        if (idx + 1) % 5 == 0:
-            print(f"    … phase 2 progress {idx+1}/{len(phase1_failed)} "
-                  f"· loaded={loaded}/{len(tasks)}")
-
     recovered_p2 = len(phase1_failed) - len(phase2_failed)
-    print(f"  [phase 2] done: {recovered_p2} recovered · "
-          f"{len(phase2_failed)} still failing")
-
+    print(f"  [phase 2] done: {recovered_p2} recovered · {len(phase2_failed)} still failing")
     if not phase2_failed:
         print(f"  ✓ Enrichment complete: {loaded}/{len(tasks)} sessions")
         return
 
-    # ═════════════════════════════════════════════════════════════════════
-    # Phase 3 — final sequential retry
-    # ═════════════════════════════════════════════════════════════════════
+    # Phase 3
     print(f"  [phase 3] final retry: {len(phase2_failed)} show(s)")
+    _update_watchdog(label="cw-phase3", done=0, total=len(phase2_failed))
 
     for idx, (info, sid) in enumerate(phase2_failed):
+        _update_watchdog(done=idx + 1)
         try:
             stats = fetch_cineworld_seat_stats_direct(sid, CW_GUEST_TOKEN)
             apply_result(info, sid, stats)
@@ -871,7 +903,7 @@ def enrich_cineworld_three_phase(movies_data):
                 wait_s = max(1.0, CW_COOLDOWN_SECONDS)
                 print(f"  ⏸ {sid} 429 in final retry — cooling {wait_s:.0f}s")
                 time.sleep(wait_s)
-                refresh_token(sid)
+                refresh_token()
                 try:
                     stats = fetch_cineworld_seat_stats_direct(sid, CW_GUEST_TOKEN)
                     apply_result(info, sid, stats)
@@ -889,12 +921,10 @@ def enrich_cineworld_three_phase(movies_data):
     recovered_p3 = len(phase2_failed) - len(phase3_failed)
     print(f"  [phase 3] done: {recovered_p3} recovered · "
           f"{len(phase3_failed)} permanently failed")
-
     if phase3_failed:
         ids = [sid for _, sid in phase3_failed[:8]]
         suffix = " …" if len(phase3_failed) > 8 else ""
         print(f"  Failed IDs: {', '.join(ids)}{suffix}")
-
     print(f"  ✓ Final: {loaded}/{len(tasks)} sessions enriched")
 
 
@@ -952,6 +982,7 @@ def enrich_vue_parallel(movies_data):
 
     print(f"  ▸ Enriching {len(tasks)} Vue session(s) ({VUE_ENRICH_WORKERS} workers) …")
     done = failed = 0
+    _update_watchdog(label="vue-enrich", done=0, total=len(tasks))
 
     def do_one(info, sid):
         v = info["vue_sessions"][sid]
@@ -965,14 +996,13 @@ def enrich_vue_parallel(movies_data):
         futures = {pool.submit(do_one, info, sid): (info, sid) for info, sid in tasks}
         for fut in as_completed(futures):
             done += 1
+            _update_watchdog(done=done)
             try:
                 fut.result()
             except Exception as exc:
                 failed += 1
                 if failed <= 5:
                     print(f"  ✗ Vue {futures[fut][1]}: {exc}")
-            if done % 20 == 0:
-                print(f"    … {done}/{len(tasks)} ({failed} failed)")
 
 
 # ─── Summary ────────────────────────────────────────────────────────────
@@ -1049,6 +1079,8 @@ def main():
     print(f"▸ Merged Cineworld+Vue — top {TOP_N_MOVIES} Indian movies — {TARGET_DATE}")
     t_start = time.time()
 
+    _start_watchdog()
+
     bootstrap_flicks()
     movies = discover_top_movies()
     if not movies:
@@ -1060,12 +1092,10 @@ def main():
         print("No movies with sessions — done")
         return 0
 
-    # ── Cineworld enrichment (3-phase cooldown/retry) ──
     print(f"\n▸ Cineworld enrichment …")
     CW_GUEST_TOKEN = fetch_cineworld_guest_token()
     enrich_cineworld_three_phase(movies_data)
 
-    # ── Vue enrichment ──
     bootstrap_vue()
     print(f"\n▸ Vue enrichment …")
     enrich_vue_parallel(movies_data)
@@ -1119,6 +1149,7 @@ def main():
     index_path.write_text(json.dumps(idx, indent=2))
     print(f"  → {index_path} updated")
 
+    _WATCHDOG_STOP.set()
     print(f"\n  Total time: {time.time() - t_start:.1f}s")
     print(f"  Proxy pool: {_PROXY_POOL.summary()}")
     return 0
