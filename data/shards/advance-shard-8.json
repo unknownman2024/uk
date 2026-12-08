@@ -1,9 +1,9 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "target_date": "2026-12-09",
   "shard": 8,
   "total_shards": 10,
-  "generated_at": "2026-12-08T06:03:43Z",
+  "generated_at": "2026-12-08T13:03:08Z",
   "movies": {
     "Sanjog": {
       "slug": "sanjog",
@@ -46,6 +46,18 @@
             "source": "fresh"
           }
         ]
+      },
+      "showcase": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
       },
       "combined": {
         "shows": 1,
