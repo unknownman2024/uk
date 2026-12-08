@@ -1,0 +1,91 @@
+{
+  "schema_version": 2,
+  "target_date": "2026-12-09",
+  "shard": 6,
+  "total_shards": 10,
+  "generated_at": "2026-12-08T06:03:45Z",
+  "movies": {
+    "Cosmic Samson": {
+      "slug": "cosmic-samson",
+      "title": "Cosmic Samson",
+      "vue": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
+      "cineworld": {
+        "shows": 3,
+        "tickets": 2,
+        "capacity": 295,
+        "atp": 8.0,
+        "gross": 16.0,
+        "source_breakdown": {
+          "fresh": 3,
+          "advance_only": 0
+        },
+        "showtimes": [
+          {
+            "cinema": "Cineworld Belfast",
+            "time": "14:00",
+            "formats": [
+              "Malayalam"
+            ],
+            "showtime_id": "117-93058",
+            "seats": {
+              "sold": 0,
+              "total": 125
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "17:10",
+            "formats": [
+              "Malayalam"
+            ],
+            "showtime_id": "060-236439",
+            "seats": {
+              "sold": 1,
+              "total": 95
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "14:00",
+            "formats": [
+              "Malayalam"
+            ],
+            "showtime_id": "030-228823",
+            "seats": {
+              "sold": 1,
+              "total": 75
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          }
+        ]
+      },
+      "combined": {
+        "shows": 3,
+        "tickets": 2,
+        "capacity": 295,
+        "gross": 16.0,
+        "atp": 8.0,
+        "source_breakdown": {
+          "fresh": 3,
+          "advance_only": 0
+        }
+      }
+    }
+  }
+}
