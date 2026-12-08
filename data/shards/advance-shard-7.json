@@ -3,7 +3,7 @@
   "target_date": "2026-12-09",
   "shard": 7,
   "total_shards": 10,
-  "generated_at": "2026-12-08T13:03:14Z",
+  "generated_at": "2026-12-08T13:08:52Z",
   "movies": {
     "Gunmaaster G9": {
       "slug": "gunmaaster-g9",
@@ -37,13 +37,13 @@
         ]
       },
       "cineworld": {
-        "shows": 2,
+        "shows": 1,
         "tickets": 1,
-        "capacity": 145,
+        "capacity": 84,
         "atp": 6.59,
         "gross": 6.59,
         "source_breakdown": {
-          "fresh": 2,
+          "fresh": 1,
           "advance_only": 0
         },
         "showtimes": [
@@ -58,21 +58,6 @@
             "seats": {
               "sold": 1,
               "total": 84
-            },
-            "estimated_price": 6.59,
-            "source": "fresh"
-          },
-          {
-            "cinema": "Cineworld South Ruislip",
-            "time": "11:00",
-            "formats": [
-              "Hindi",
-              "Laser"
-            ],
-            "showtime_id": "106-140245",
-            "seats": {
-              "sold": 0,
-              "total": 61
             },
             "estimated_price": 6.59,
             "source": "fresh"
@@ -92,13 +77,13 @@
         "showtimes": []
       },
       "combined": {
-        "shows": 3,
+        "shows": 2,
         "tickets": 7,
-        "capacity": 261,
+        "capacity": 200,
         "gross": 39.53,
         "atp": 5.65,
         "source_breakdown": {
-          "fresh": 3,
+          "fresh": 2,
           "advance_only": 0
         }
       }
