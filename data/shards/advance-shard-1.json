@@ -3,7 +3,7 @@
   "target_date": "2026-12-09",
   "shard": 1,
   "total_shards": 10,
-  "generated_at": "2026-12-08T13:04:35Z",
+  "generated_at": "2026-12-08T13:11:37Z",
   "movies": {
     "Eetha": {
       "slug": "eetha",
@@ -381,13 +381,13 @@
         ]
       },
       "cineworld": {
-        "shows": 31,
-        "tickets": 179,
-        "capacity": 5885,
+        "shows": 29,
+        "tickets": 165,
+        "capacity": 5723,
         "atp": 8.15,
-        "gross": 1458.85,
+        "gross": 1344.75,
         "source_breakdown": {
-          "fresh": 31,
+          "fresh": 29,
           "advance_only": 0
         },
         "showtimes": [
@@ -720,36 +720,6 @@
             "source": "fresh"
           },
           {
-            "cinema": "Cineworld South Ruislip",
-            "time": "15:30",
-            "formats": [
-              "Hindi",
-              "Laser"
-            ],
-            "showtime_id": "106-140134",
-            "seats": {
-              "sold": 8,
-              "total": 81
-            },
-            "estimated_price": 8.15,
-            "source": "fresh"
-          },
-          {
-            "cinema": "Cineworld South Ruislip",
-            "time": "19:20",
-            "formats": [
-              "Hindi",
-              "Laser"
-            ],
-            "showtime_id": "106-140135",
-            "seats": {
-              "sold": 6,
-              "total": 81
-            },
-            "estimated_price": 8.15,
-            "source": "fresh"
-          },
-          {
             "cinema": "Cineworld Stevenage",
             "time": "19:40",
             "formats": [
@@ -838,25 +808,154 @@
         ]
       },
       "showcase": {
-        "shows": 0,
-        "tickets": 0,
-        "capacity": 0,
-        "atp": 0.0,
-        "gross": 0.0,
+        "shows": 8,
+        "tickets": 34,
+        "capacity": 840,
+        "atp": 7.47,
+        "gross": 253.98,
         "source_breakdown": {
-          "fresh": 0,
+          "fresh": 8,
           "advance_only": 0
         },
-        "showtimes": []
+        "showtimes": [
+          {
+            "cinema": "Showcase Cinema de Lux Derby",
+            "time": "16:00",
+            "formats": [],
+            "session_id": "7a80f73a-bdf9-51ff-8e3e-5387aebafe6a",
+            "seats": {
+              "sold": 2,
+              "total": 165,
+              "available": 163,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 7.47,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Showcase Cinema de Lux Derby",
+            "time": "20:00",
+            "formats": [],
+            "session_id": "920f769c-bcef-5125-9807-564cb64caa59",
+            "seats": {
+              "sold": 2,
+              "total": 165,
+              "available": 163,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 7.47,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Showcase de Lux Coventry",
+            "time": "19:00",
+            "formats": [],
+            "session_id": "49567396-e904-5e3b-83ee-dad7c64a4fe6",
+            "seats": {
+              "sold": 0,
+              "total": 73,
+              "available": 73,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 7.47,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Showcase de Lux Leicester",
+            "time": "20:45",
+            "formats": [],
+            "session_id": "c21932d5-6e75-5a49-8bcc-217aec18dba6",
+            "seats": {
+              "sold": 3,
+              "total": 101,
+              "available": 98,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 7.47,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Showcase de Lux Nottingham",
+            "time": "14:05",
+            "formats": [],
+            "session_id": "cb19d894-7de6-5f6e-b9eb-fcf6ee898b15",
+            "seats": {
+              "sold": 7,
+              "total": 52,
+              "available": 45,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 7.47,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Showcase de Lux Nottingham",
+            "time": "20:45",
+            "formats": [],
+            "session_id": "10901b1d-61ab-5acb-a2e4-00debaa4f624",
+            "seats": {
+              "sold": 0,
+              "total": 81,
+              "available": 81,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 7.47,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Showcase de Lux Peterborough",
+            "time": "19:40",
+            "formats": [],
+            "session_id": "d2bc7257-8910-53de-89d6-f30b7979ecc9",
+            "seats": {
+              "sold": 1,
+              "total": 75,
+              "available": 74,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 7.47,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Showcase de Lux Reading",
+            "time": "16:50",
+            "formats": [],
+            "session_id": "bd1e0a91-a2ab-527f-98bc-f55d1950c711",
+            "seats": {
+              "sold": 19,
+              "total": 128,
+              "available": 109,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 7.47,
+            "source": "fresh"
+          }
+        ]
       },
       "combined": {
-        "shows": 54,
-        "tickets": 272,
-        "capacity": 8519,
-        "gross": 2089.92,
-        "atp": 7.68,
+        "shows": 60,
+        "tickets": 292,
+        "capacity": 9197,
+        "gross": 2229.8,
+        "atp": 7.64,
         "source_breakdown": {
-          "fresh": 54,
+          "fresh": 60,
           "advance_only": 0
         }
       }
