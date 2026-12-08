@@ -3,7 +3,7 @@
   "target_date": "2026-12-09",
   "shard": 3,
   "total_shards": 10,
-  "generated_at": "2026-12-08T13:02:54Z",
+  "generated_at": "2026-12-08T13:07:13Z",
   "movies": {
     "Vrushakarma": {
       "slug": "vrushakarma",
@@ -358,25 +358,58 @@
         ]
       },
       "showcase": {
-        "shows": 0,
-        "tickets": 0,
-        "capacity": 0,
-        "atp": 0.0,
-        "gross": 0.0,
+        "shows": 2,
+        "tickets": 10,
+        "capacity": 146,
+        "atp": 7.55,
+        "gross": 75.5,
         "source_breakdown": {
-          "fresh": 0,
+          "fresh": 2,
           "advance_only": 0
         },
-        "showtimes": []
+        "showtimes": [
+          {
+            "cinema": "Showcase de Lux Peterborough",
+            "time": "20:45",
+            "formats": [],
+            "session_id": "3a758a2c-43d2-5135-ab7d-1dc29710d1a2",
+            "seats": {
+              "sold": 4,
+              "total": 80,
+              "available": 76,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 7.55,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Showcase de Lux Reading",
+            "time": "21:20",
+            "formats": [],
+            "session_id": "b0a48a35-d474-5b9b-8599-363cdf32c7dc",
+            "seats": {
+              "sold": 6,
+              "total": 66,
+              "available": 60,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 7.55,
+            "source": "fresh"
+          }
+        ]
       },
       "combined": {
-        "shows": 21,
-        "tickets": 116,
-        "capacity": 2893,
-        "gross": 879.48,
+        "shows": 23,
+        "tickets": 126,
+        "capacity": 3039,
+        "gross": 954.98,
         "atp": 7.58,
         "source_breakdown": {
-          "fresh": 21,
+          "fresh": 23,
           "advance_only": 0
         }
       }
