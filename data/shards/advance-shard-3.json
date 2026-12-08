@@ -1,19 +1,19 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "target_date": "2026-12-09",
   "shard": 3,
   "total_shards": 10,
-  "generated_at": "2026-12-08T06:03:48Z",
+  "generated_at": "2026-12-08T13:02:54Z",
   "movies": {
     "Vrushakarma": {
       "slug": "vrushakarma",
       "title": "Vrushakarma",
       "vue": {
         "shows": 11,
-        "tickets": 51,
+        "tickets": 55,
         "capacity": 949,
-        "atp": 6.81,
-        "gross": 347.49,
+        "atp": 6.86,
+        "gross": 377.45,
         "source_breakdown": {
           "fresh": 11,
           "advance_only": 0
@@ -61,7 +61,7 @@
             ],
             "session_id": "512521",
             "seats": {
-              "sold": 2,
+              "sold": 3,
               "total": 27
             },
             "price": 8.99,
@@ -112,7 +112,7 @@
             ],
             "session_id": "39734",
             "seats": {
-              "sold": 0,
+              "sold": 1,
               "total": 58
             },
             "price": 5.99,
@@ -176,7 +176,7 @@
             ],
             "session_id": "652060",
             "seats": {
-              "sold": 1,
+              "sold": 3,
               "total": 63
             },
             "price": 7.49,
@@ -202,10 +202,10 @@
       },
       "cineworld": {
         "shows": 10,
-        "tickets": 47,
+        "tickets": 61,
         "capacity": 1944,
-        "atp": 8.17,
-        "gross": 383.99,
+        "atp": 8.23,
+        "gross": 502.03,
         "source_breakdown": {
           "fresh": 10,
           "advance_only": 0
@@ -220,10 +220,10 @@
             ],
             "showtime_id": "037-297067",
             "seats": {
-              "sold": 18,
+              "sold": 27,
               "total": 303
             },
-            "estimated_price": 8.17,
+            "estimated_price": 8.23,
             "source": "fresh"
           },
           {
@@ -237,7 +237,7 @@
               "sold": 4,
               "total": 146
             },
-            "estimated_price": 8.17,
+            "estimated_price": 8.23,
             "source": "fresh"
           },
           {
@@ -248,10 +248,10 @@
             ],
             "showtime_id": "060-236467",
             "seats": {
-              "sold": 9,
+              "sold": 11,
               "total": 146
             },
-            "estimated_price": 8.17,
+            "estimated_price": 8.23,
             "source": "fresh"
           },
           {
@@ -265,7 +265,7 @@
               "sold": 4,
               "total": 146
             },
-            "estimated_price": 8.17,
+            "estimated_price": 8.23,
             "source": "fresh"
           },
           {
@@ -280,7 +280,7 @@
               "sold": 1,
               "total": 188
             },
-            "estimated_price": 8.17,
+            "estimated_price": 8.23,
             "source": "fresh"
           },
           {
@@ -292,10 +292,10 @@
             ],
             "showtime_id": "118-70571",
             "seats": {
-              "sold": 0,
+              "sold": 2,
               "total": 188
             },
-            "estimated_price": 8.17,
+            "estimated_price": 8.23,
             "source": "fresh"
           },
           {
@@ -307,10 +307,10 @@
             ],
             "showtime_id": "118-70572",
             "seats": {
-              "sold": 6,
+              "sold": 7,
               "total": 188
             },
-            "estimated_price": 8.17,
+            "estimated_price": 8.23,
             "source": "fresh"
           },
           {
@@ -324,7 +324,7 @@
               "sold": 3,
               "total": 219
             },
-            "estimated_price": 8.17,
+            "estimated_price": 8.23,
             "source": "fresh"
           },
           {
@@ -338,7 +338,7 @@
               "sold": 0,
               "total": 210
             },
-            "estimated_price": 8.17,
+            "estimated_price": 8.23,
             "source": "fresh"
           },
           {
@@ -352,17 +352,29 @@
               "sold": 2,
               "total": 210
             },
-            "estimated_price": 8.17,
+            "estimated_price": 8.23,
             "source": "fresh"
           }
         ]
       },
+      "showcase": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
       "combined": {
         "shows": 21,
-        "tickets": 98,
+        "tickets": 116,
         "capacity": 2893,
-        "gross": 731.48,
-        "atp": 7.46,
+        "gross": 879.48,
+        "atp": 7.58,
         "source_breakdown": {
           "fresh": 21,
           "advance_only": 0
