@@ -1,9 +1,10 @@
 {
-  "schema_version": 2,
-  "updated_at": "2026-12-08T06:14:32Z",
+  "schema_version": 3,
+  "updated_at": "2026-12-08T13:05:07Z",
   "cinema_chains": [
     "Cineworld",
-    "Vue"
+    "Vue",
+    "Showcase"
   ],
   "dates": [
     {
