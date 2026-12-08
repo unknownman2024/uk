@@ -3,7 +3,7 @@
   "target_date": "2026-12-09",
   "shard": 0,
   "total_shards": 10,
-  "generated_at": "2026-12-08T13:04:40Z",
+  "generated_at": "2026-12-08T13:12:56Z",
   "movies": {
     "Train 2026": {
       "slug": "train-2026",
@@ -21,13 +21,13 @@
         "showtimes": []
       },
       "cineworld": {
-        "shows": 31,
-        "tickets": 45,
-        "capacity": 7689,
+        "shows": 28,
+        "tickets": 38,
+        "capacity": 7076,
         "atp": 8.0,
-        "gross": 360.0,
+        "gross": 304.0,
         "source_breakdown": {
-          "fresh": 31,
+          "fresh": 28,
           "advance_only": 0
         },
         "showtimes": [
@@ -350,51 +350,6 @@
             "source": "fresh"
           },
           {
-            "cinema": "Cineworld South Ruislip",
-            "time": "11:45",
-            "formats": [
-              "Laser",
-              "Tamil"
-            ],
-            "showtime_id": "106-140090",
-            "seats": {
-              "sold": 0,
-              "total": 137
-            },
-            "estimated_price": 8.0,
-            "source": "fresh"
-          },
-          {
-            "cinema": "Cineworld South Ruislip",
-            "time": "17:20",
-            "formats": [
-              "Laser",
-              "Tamil"
-            ],
-            "showtime_id": "106-140234",
-            "seats": {
-              "sold": 0,
-              "total": 238
-            },
-            "estimated_price": 8.0,
-            "source": "fresh"
-          },
-          {
-            "cinema": "Cineworld South Ruislip",
-            "time": "20:20",
-            "formats": [
-              "Laser",
-              "Tamil"
-            ],
-            "showtime_id": "106-140235",
-            "seats": {
-              "sold": 7,
-              "total": 238
-            },
-            "estimated_price": 8.0,
-            "source": "fresh"
-          },
-          {
             "cinema": "Cineworld Stoke-on-Trent",
             "time": "13:10",
             "formats": [
@@ -481,25 +436,42 @@
         ]
       },
       "showcase": {
-        "shows": 0,
-        "tickets": 0,
-        "capacity": 0,
-        "atp": 0.0,
-        "gross": 0.0,
+        "shows": 1,
+        "tickets": 1,
+        "capacity": 104,
+        "atp": 7.5,
+        "gross": 7.5,
         "source_breakdown": {
-          "fresh": 0,
+          "fresh": 1,
           "advance_only": 0
         },
-        "showtimes": []
+        "showtimes": [
+          {
+            "cinema": "Showcase Cinema de Lux Derby",
+            "time": "21:15",
+            "formats": [],
+            "session_id": "df437a1c-919f-5e11-b25c-179c637df37d",
+            "seats": {
+              "sold": 1,
+              "total": 104,
+              "available": 103,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 7.5,
+            "source": "fresh"
+          }
+        ]
       },
       "combined": {
-        "shows": 31,
-        "tickets": 45,
-        "capacity": 7689,
-        "gross": 360.0,
-        "atp": 8.0,
+        "shows": 29,
+        "tickets": 39,
+        "capacity": 7180,
+        "gross": 311.5,
+        "atp": 7.99,
         "source_breakdown": {
-          "fresh": 31,
+          "fresh": 29,
           "advance_only": 0
         }
       }
