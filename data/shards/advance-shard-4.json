@@ -1,0 +1,106 @@
+{
+  "schema_version": 2,
+  "target_date": "2026-12-09",
+  "shard": 4,
+  "total_shards": 10,
+  "generated_at": "2026-12-08T06:03:41Z",
+  "movies": {
+    "Alias Rukmini": {
+      "slug": "alias-rukmini",
+      "title": "Alias Rukmini",
+      "vue": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
+      "cineworld": {
+        "shows": 4,
+        "tickets": 24,
+        "capacity": 583,
+        "atp": 8.0,
+        "gross": 192.0,
+        "source_breakdown": {
+          "fresh": 4,
+          "advance_only": 0
+        },
+        "showtimes": [
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "19:50",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "060-236511",
+            "seats": {
+              "sold": 8,
+              "total": 180
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "19:40",
+            "formats": [
+              "Laser",
+              "Telugu"
+            ],
+            "showtime_id": "118-70726",
+            "seats": {
+              "sold": 6,
+              "total": 145
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "19:50",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "030-228840",
+            "seats": {
+              "sold": 0,
+              "total": 138
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Newcastle",
+            "time": "18:50",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "105-201134",
+            "seats": {
+              "sold": 10,
+              "total": 120
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          }
+        ]
+      },
+      "combined": {
+        "shows": 4,
+        "tickets": 24,
+        "capacity": 583,
+        "gross": 192.0,
+        "atp": 8.0,
+        "source_breakdown": {
+          "fresh": 4,
+          "advance_only": 0
+        }
+      }
+    }
+  }
+}
