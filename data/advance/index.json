@@ -1,0 +1,13 @@
+{
+  "updated_at": "2026-12-08T04:55:33Z",
+  "cinema_chains": [
+    "Cineworld",
+    "Vue"
+  ],
+  "dates": [
+    {
+      "date": "2026-12-08",
+      "file": "08122026.json"
+    }
+  ]
+}
