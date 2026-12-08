@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """
-Merged Cineworld + Vue UK — Top 5 Indian movies for 2026-12-08
+Merged Cineworld + Vue UK scraper.
 
 Modes:
-  --mode full      : original end-to-end single-process run
-  --mode discover  : only find top-5 movie list, write JSON, exit
-  --mode shard     : process ONE movie (index given by --shard), write partial
-  --mode combine   : merge N partial shard JSONs into final output + index
+  --mode full      : end-to-end single-process run (discover → scan → enrich → output)
+  --mode discover  : find top-N movie list, write movies.json, exit
+  --mode shard     : process ONE movie (index from --shard), write partial shard file
+  --mode combine   : merge N shard JSONs (+ optional --merge-from dirs) into final output
+
+Target date:
+  • Default: UK "tomorrow" (Europe/London clock +1 day)
+  • Override with TARGET_DATE=YYYY-MM-DD env var (used by boxoffice / custom workflows)
 """
 
 import argparse
@@ -21,19 +25,25 @@ import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 from urllib.parse import urljoin
+from zoneinfo import ZoneInfo
 
 import requests
 from bs4 import BeautifulSoup
 from curl_cffi import requests as cffi_requests
 
 # ─── config ────────────────────────────────────────────────────────────────
-TARGET_DATE = "2026-12-08"
+_UK_NOW = datetime.now(ZoneInfo("Europe/London"))
+TARGET_DATE = os.environ.get("TARGET_DATE") or (
+    _UK_NOW + timedelta(days=1)
+).strftime("%Y-%m-%d")
+
 OUTPUT_DIR = "data/advance"
-TOP_N_MOVIES = 5
+TOP_N_MOVIES = 10
 
 FLICKS_BASE = "https://www.flicks.co.uk"
 FLICKS_GENRE = f"{FLICKS_BASE}/genre/bollywood-indian-cinema/"
@@ -54,6 +64,11 @@ FLICKS_LAST_RESORT_BACKOFF = 30.0
 CW_ENRICH_WORKERS = 6
 CW_COOLDOWN_SECONDS = 20.0
 CW_SLOW_GAP_SECONDS = 3.0
+CW_SLOW_MAX_ATTEMPTS = 2
+CW_MAX_BACKOFF = 30.0
+CW_LONG_COOLDOWN = 60.0
+CW_429_STREAK_LIMIT = 5
+
 VUE_ENRICH_WORKERS = 8
 
 VUE_SESSION_PAT = re.compile(r"/book-tickets/summary/(\d+)/(HO\d+)/(\d+)")
@@ -123,6 +138,7 @@ CW_GUEST_TOKEN = ""
 _WATCHDOG_STOP = threading.Event()
 _WATCHDOG_STATE = {"label": "", "done": 0, "total": 0, "t0": 0.0}
 
+
 def _start_watchdog():
     def loop():
         last_done, last_t = 0, time.time()
@@ -140,6 +156,7 @@ def _start_watchdog():
             last_done, last_t = done, now
     threading.Thread(target=loop, daemon=True).start()
 
+
 def _update_watchdog(label=None, done=None, total=None):
     if label is not None:
         _WATCHDOG_STATE["label"] = label
@@ -148,6 +165,7 @@ def _update_watchdog(label=None, done=None, total=None):
         _WATCHDOG_STATE["done"] = done
     if total is not None:
         _WATCHDOG_STATE["total"] = total
+
 
 # ─── Proxy pool ─────────────────────────────────────────────────────────
 @dataclass
@@ -293,6 +311,7 @@ class UKProxyPool:
 
 _PROXY_POOL = UKProxyPool()
 
+
 # ─── Flicks HTTP ────────────────────────────────────────────────────────
 def _do_get(url, headers, proxy=None, timeout=15):
     session = cffi_requests.Session(impersonate="chrome124")
@@ -333,13 +352,15 @@ def flicks_get(url, is_ajax=False, geo_region=None, referer=None,
                 break
             if r.status_code >= 500:
                 if attempt < FLICKS_DIRECT_RETRIES - 1:
-                    time.sleep(1.2 * (2 ** attempt)); continue
+                    time.sleep(1.2 * (2 ** attempt))
+                    continue
                 break
             r.raise_for_status()
             return r.text
         except Exception:
             if attempt < FLICKS_DIRECT_RETRIES - 1:
-                time.sleep(1.2 * (2 ** attempt)); continue
+                time.sleep(1.2 * (2 ** attempt))
+                continue
             break
 
     tried: Set[Tuple[str, int]] = set()
@@ -354,12 +375,14 @@ def flicks_get(url, is_ajax=False, geo_region=None, referer=None,
         try:
             r = _do_get(url, headers, proxy, timeout=FLICKS_PROXY_TIMEOUT)
             if r.status_code in (403, 429) or r.status_code >= 500:
-                _PROXY_POOL.mark_failure(proxy); continue
+                _PROXY_POOL.mark_failure(proxy)
+                continue
             r.raise_for_status()
             _PROXY_POOL.mark_success(proxy)
             return r.text
         except Exception:
-            _PROXY_POOL.mark_failure(proxy); continue
+            _PROXY_POOL.mark_failure(proxy)
+            continue
 
     if flaresolverr_fallback:
         try:
@@ -374,12 +397,14 @@ def flicks_get(url, is_ajax=False, geo_region=None, referer=None,
         try:
             r = _do_get(url, headers, None, timeout=20)
             if r.status_code in (403, 429):
-                time.sleep(FLICKS_LAST_RESORT_BACKOFF * (attempt + 1)); continue
+                time.sleep(FLICKS_LAST_RESORT_BACKOFF * (attempt + 1))
+                continue
             r.raise_for_status()
             return r.text
         except Exception:
             if attempt < 1:
-                time.sleep(5); continue
+                time.sleep(5)
+                continue
             break
     return None
 
@@ -403,6 +428,15 @@ def safe_price(raw):
 def date_to_filename(date):
     yyyy, mm, dd = date.split("-")
     return f"{dd}{mm}{yyyy}.json"
+
+
+def filter_movies_by_match(movies: List[Dict[str, str]], match: str) -> List[Dict[str, str]]:
+    m = (match or "").strip().lower()
+    if not m:
+        return movies
+    return [x for x in movies
+            if m in x["slug"].lower() or m in x["title"].lower()]
+
 
 # ─── FlareSolverr ───────────────────────────────────────────────────────
 def fs_solve(url, max_timeout_ms=120000):
@@ -440,6 +474,7 @@ def bootstrap_vue():
         VUE_SESSION.headers["User-Agent"] = ua
     print(f"  ✓ {len(sol.get('cookies', []))} cookies")
 
+
 # ─── Sessions HTML parser ───────────────────────────────────────────────
 class SessionsHTMLParser(HTMLParser):
     def __init__(self):
@@ -457,7 +492,8 @@ class SessionsHTMLParser(HTMLParser):
         a = {k: (v or "") for k, v in attrs}
         cls = a.get("class", "")
         if tag == "article" and "timetable__article" in cls:
-            self._in_article = True; self._depth = 1
+            self._in_article = True
+            self._depth = 1
             self._cur = {"name": "", "slug": "", "flicks_url": "",
                          "address": "", "sessions": []}
             return
@@ -471,31 +507,38 @@ class SessionsHTMLParser(HTMLParser):
                 self._cur["flicks_url"] = FLICKS_BASE + href
                 self._cur["slug"] = href.strip("/").split("/")[-1]
         if tag == "h4":
-            self._in_h4 = True; self._buf = []
+            self._in_h4 = True
+            self._buf = []
         elif tag == "small" and "cinema-address" in cls:
-            self._in_addr = True; self._buf = []
+            self._in_addr = True
+            self._buf = []
         elif tag == "a" and "times-calendar-times__button" in cls:
             self._in_link = True
             t24 = ""
             m = re.search(r"(\d{2}:\d{2}(?::\d{2})?)$", a.get("data-optlabel", ""))
-            if m: t24 = m.group(1)[:5]
+            if m:
+                t24 = m.group(1)[:5]
             self._cur_sess = {"booking_url": a.get("href", ""),
                               "time_display": "", "time_24h": t24, "formats": []}
         elif self._in_link and tag == "span":
             if "times-calendar-times__el__time" in cls:
-                self._in_time = True; self._buf = []
+                self._in_time = True
+                self._buf = []
             elif "times-calendar-times__el__label" in cls:
                 self._in_lbl = True
             elif self._in_lbl:
-                self._in_lbl_in = True; self._buf = []
+                self._in_lbl_in = True
+                self._buf = []
 
     def handle_endtag(self, tag):
         if not self._in_article or self._cur is None:
             return
         if tag == "h4" and self._in_h4:
-            self._cur["name"] = "".join(self._buf).strip(); self._in_h4 = False
+            self._cur["name"] = "".join(self._buf).strip()
+            self._in_h4 = False
         elif tag == "small" and self._in_addr:
-            self._cur["address"] = "".join(self._buf).strip(); self._in_addr = False
+            self._cur["address"] = "".join(self._buf).strip()
+            self._in_addr = False
         elif tag == "span" and self._in_time:
             if self._cur_sess is not None:
                 self._cur_sess["time_display"] = "".join(self._buf).strip()
@@ -510,36 +553,43 @@ class SessionsHTMLParser(HTMLParser):
         elif tag == "a" and self._in_link:
             if self._cur_sess is not None:
                 self._cur["sessions"].append(self._cur_sess)
-            self._cur_sess = None; self._in_link = False
+            self._cur_sess = None
+            self._in_link = False
         elif tag == "article":
             self._depth -= 1
             if self._depth <= 0:
                 self.cinemas.append(self._cur)
-                self._cur = None; self._in_article = False
+                self._cur = None
+                self._in_article = False
 
     def handle_data(self, data):
         if self._in_h4 or self._in_addr or self._in_time or self._in_lbl_in:
             self._buf.append(data)
 
+
 # ─── Genre discovery ───────────────────────────────────────────────────
-def discover_top_movies():
+def discover_top_movies(max_movies: Optional[int] = None,
+                        max_pages: Optional[int] = None):
+    limit = max_movies if max_movies is not None else TOP_N_MOVIES
+    pages_limit = max_pages if max_pages is not None else FLICKS_MAX_PAGES
+
     queue = [FLICKS_GENRE]
     visited: Set[str] = set()
     movies_ordered: List[Dict[str, str]] = []
     seen: Set[str] = set()
 
-    while queue and len(visited) < FLICKS_MAX_PAGES:
+    while queue and len(visited) < pages_limit:
         url = queue.pop(0)
         if url in visited:
             continue
         visited.add(url)
-        print(f"▸ Flicks genre {len(visited)}/{FLICKS_MAX_PAGES}")
+        print(f"▸ Flicks genre {len(visited)}/{pages_limit}")
         html = flicks_get(url, flaresolverr_fallback=True)
         if not html:
             continue
         soup = BeautifulSoup(html, "html.parser")
         for a in soup.select("a[href]"):
-            if len(movies_ordered) >= TOP_N_MOVIES:
+            if len(movies_ordered) >= limit:
                 break
             href = urljoin(FLICKS_BASE, a["href"].strip())
             m = re.match(r"^https?://(?:www\.)?flicks\.co\.uk/movie/([a-z0-9-]+)/?$", href)
@@ -551,20 +601,22 @@ def discover_top_movies():
             seen.add(slug)
             title = " ".join(a.get_text(" ", strip=True).split()) or slug.replace("-", " ").title()
             movies_ordered.append({"slug": slug, "title": title[:120]})
-            if len(movies_ordered) >= TOP_N_MOVIES:
+            if len(movies_ordered) >= limit:
                 break
-        if len(movies_ordered) >= TOP_N_MOVIES:
+        if len(movies_ordered) >= limit:
             break
         for a in soup.select('a[href*="page="]'):
             nxt = urljoin(FLICKS_BASE, a["href"])
             if nxt not in visited and nxt not in queue:
-                queue.append(nxt); break
+                queue.append(nxt)
+                break
         time.sleep(FLICKS_DELAY)
 
-    print(f"\n▸ Top {len(movies_ordered)} Indian movie(s):")
+    print(f"\n▸ Discovered {len(movies_ordered)} Indian movie(s):")
     for i, m in enumerate(movies_ordered, 1):
-        print(f"  {i}. {m['title'][:50]:<50s}  ({m['slug']})")
+        print(f"  {i:>2}. {m['title'][:50]:<50s}  ({m['slug']})")
     return movies_ordered
+
 
 # ─── Session scan ──────────────────────────────────────────────────────
 def fetch_region_sessions(movie_slug, region):
@@ -637,7 +689,8 @@ def scan_all_movies(movies):
                                 "region": region,
                             }
             if done % 50 == 0:
-                print(f"  … {done}/{total_tasks} (empty={empty}, {_PROXY_POOL.summary()})")
+                print(f"  … {done}/{total_tasks} "
+                      f"(empty={empty}, {_PROXY_POOL.summary()})")
 
     print(f"\n▸ Scan results:")
     result = []
@@ -654,13 +707,15 @@ def scan_all_movies(movies):
             print(f"  · {movie['title'][:40]:<40s}  (no sessions on {TARGET_DATE})")
     return result
 
+
 # ─── Cineworld OCAPI ────────────────────────────────────────────────────
 def fetch_cineworld_guest_token():
     print("  ▸ Cineworld guest token …")
     page = f"{CINEWORLD_WEB_BASE}/order/showtimes/103-123223/seats"
     r = requests.get(page, headers={
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "User-Agent": USER_AGENT, "Accept-Language": "en-GB,en;q=0.9",
+        "User-Agent": USER_AGENT,
+        "Accept-Language": "en-GB,en;q=0.9",
     }, timeout=20)
     r.raise_for_status()
     m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', r.text, re.S)
@@ -678,7 +733,8 @@ def fetch_cineworld_guest_token():
 def cineworld_ocapi_get(path, token):
     r = requests.get(f"{CINEWORLD_API_BASE}{path}",
                      headers={**CINEWORLD_HEADERS,
-                              "Authorization": f"Bearer {token}"}, timeout=25)
+                              "Authorization": f"Bearer {token}"},
+                     timeout=25)
     r.raise_for_status()
     return r.json()
 
@@ -692,8 +748,21 @@ def fetch_cineworld_seat_stats_direct(sid, token):
     return {"sold": sold, "total": total}
 
 
+def _retry_after_seconds(exc) -> Optional[float]:
+    if not isinstance(exc, requests.exceptions.HTTPError) or exc.response is None:
+        return None
+    ra = exc.response.headers.get("Retry-After")
+    if not ra:
+        return None
+    try:
+        return float(ra)
+    except ValueError:
+        return None
+
+
 def enrich_cineworld_three_phase(movies_data):
     global CW_GUEST_TOKEN
+
     tasks: List[Tuple[Dict[str, Any], str]] = []
     seen_sids: Set[str] = set()
     for info in movies_data:
@@ -714,13 +783,6 @@ def enrich_cineworld_three_phase(movies_data):
         entry["time_ocapi"] = entry.get("time_24h", "")
         entry["formats_ocapi"] = entry.get("formats", [])
 
-    def refresh_token():
-        global CW_GUEST_TOKEN
-        try:
-            CW_GUEST_TOKEN = fetch_cineworld_guest_token()
-        except Exception as exc:
-            print(f"  ⚠ token refresh failed: {exc}")
-
     def is_429(exc):
         return (isinstance(exc, requests.exceptions.HTTPError)
                 and exc.response is not None
@@ -731,11 +793,15 @@ def enrich_cineworld_three_phase(movies_data):
             return exc.response.status_code
         return None
 
-    phase1_failed, phase2_failed, phase3_failed = [], [], []
+    phase1_failed: List[Tuple[Dict[str, Any], str]] = []
+    phase2_failed: List[Tuple[Dict[str, Any], str]] = []
+    phase3_failed: List[Tuple[Dict[str, Any], str]] = []
     loaded = 0
+
+    # ── PHASE 1 ────────────────────────────────────────────────────
     workers_p1 = min(CW_ENRICH_WORKERS, 6)
-    hit_429_p1 = False
     _update_watchdog(label="cw-phase1", done=0, total=len(tasks))
+    hit_429_p1 = False
 
     with ThreadPoolExecutor(max_workers=workers_p1) as pool:
         futures = {pool.submit(fetch_cineworld_seat_stats_direct, sid, CW_GUEST_TOKEN): (info, sid)
@@ -746,68 +812,126 @@ def enrich_cineworld_three_phase(movies_data):
             done += 1
             _update_watchdog(done=done)
             try:
-                stats = fut.result(); apply_result(info, sid, stats); loaded += 1
+                stats = fut.result()
+                apply_result(info, sid, stats)
+                loaded += 1
             except requests.exceptions.HTTPError as exc:
-                if is_429(exc): hit_429_p1 = True
+                if is_429(exc):
+                    hit_429_p1 = True
                 phase1_failed.append((info, sid))
             except Exception:
                 phase1_failed.append((info, sid))
 
     print(f"  [phase 1] {loaded}/{len(tasks)} OK · {len(phase1_failed)} failed")
     if not phase1_failed:
+        print(f"  ✓ All {loaded} sessions enriched")
         return
-    if hit_429_p1:
-        time.sleep(max(1.0, CW_COOLDOWN_SECONDS)); refresh_token()
 
-    print(f"  [phase 2] slow: {len(phase1_failed)} show(s)")
+    if hit_429_p1:
+        wait = max(5.0, CW_COOLDOWN_SECONDS)
+        print(f"  ⏸ 429 in phase 1 — cooling {wait:.0f}s before slow retry")
+        time.sleep(wait)
+
+    # ── PHASE 2 ────────────────────────────────────────────────────
+    # Rate-limit is IP-keyed, not token-keyed — do NOT refresh token on 429.
+    print(f"  [phase 2] slow retry: {len(phase1_failed)} show(s), "
+          f"circuit-breaker after {CW_429_STREAK_LIMIT} consecutive 429s")
+    _update_watchdog(label="cw-phase2", done=0, total=len(phase1_failed))
+
+    consecutive_429 = 0
     for idx, (info, sid) in enumerate(phase1_failed):
+        _update_watchdog(done=idx + 1)
         success = False
-        for attempt in range(1, 3):
+
+        for attempt in range(1, CW_SLOW_MAX_ATTEMPTS + 1):
             try:
                 stats = fetch_cineworld_seat_stats_direct(sid, CW_GUEST_TOKEN)
-                apply_result(info, sid, stats); loaded += 1; success = True; break
+                apply_result(info, sid, stats)
+                loaded += 1
+                success = True
+                consecutive_429 = 0
+                break
             except requests.exceptions.HTTPError as exc:
-                if status_code(exc) == 429:
-                    time.sleep(max(1.0, CW_COOLDOWN_SECONDS)); refresh_token(); continue
-                if status_code(exc) in (500, 502, 503, 504) and attempt < 2:
-                    time.sleep(2.0); continue
+                code = status_code(exc)
+                if code == 429:
+                    consecutive_429 += 1
+                    if consecutive_429 >= CW_429_STREAK_LIMIT:
+                        print(f"  ⏸ {consecutive_429} consecutive 429s → "
+                              f"long cooldown {CW_LONG_COOLDOWN:.0f}s")
+                        time.sleep(CW_LONG_COOLDOWN)
+                        consecutive_429 = 0
+                        try:
+                            stats = fetch_cineworld_seat_stats_direct(sid, CW_GUEST_TOKEN)
+                            apply_result(info, sid, stats)
+                            loaded += 1
+                            success = True
+                            break
+                        except Exception:
+                            break
+                    wait = _retry_after_seconds(exc) or min(
+                        CW_MAX_BACKOFF, 2.0 * (2 ** (attempt - 1))
+                    )
+                    if wait > 0.1:
+                        time.sleep(wait)
+                    continue
+                if code in (500, 502, 503, 504) and attempt < CW_SLOW_MAX_ATTEMPTS:
+                    time.sleep(2.0)
+                    continue
                 break
             except Exception:
-                if attempt < 2:
-                    time.sleep(2.0); continue
+                if attempt < CW_SLOW_MAX_ATTEMPTS:
+                    time.sleep(2.0)
+                    continue
                 break
+
         if not success:
             phase2_failed.append((info, sid))
         if idx < len(phase1_failed) - 1:
             time.sleep(CW_SLOW_GAP_SECONDS)
 
-    print(f"  [phase 2] {len(phase1_failed)-len(phase2_failed)} recovered · "
-          f"{len(phase2_failed)} still failing")
+    recovered_p2 = len(phase1_failed) - len(phase2_failed)
+    print(f"  [phase 2] {recovered_p2} recovered · {len(phase2_failed)} still failing")
     if not phase2_failed:
-        print(f"  ✓ Enrichment complete: {loaded}/{len(tasks)}")
+        print(f"  ✓ Enrichment complete: {loaded}/{len(tasks)} sessions")
         return
 
+    # ── PHASE 3 ────────────────────────────────────────────────────
     print(f"  [phase 3] final retry: {len(phase2_failed)} show(s)")
+    _update_watchdog(label="cw-phase3", done=0, total=len(phase2_failed))
     for idx, (info, sid) in enumerate(phase2_failed):
+        _update_watchdog(done=idx + 1)
         try:
             stats = fetch_cineworld_seat_stats_direct(sid, CW_GUEST_TOKEN)
-            apply_result(info, sid, stats); loaded += 1
+            apply_result(info, sid, stats)
+            loaded += 1
         except requests.exceptions.HTTPError as exc:
             if status_code(exc) == 429:
-                time.sleep(max(1.0, CW_COOLDOWN_SECONDS)); refresh_token()
+                wait = _retry_after_seconds(exc) or CW_LONG_COOLDOWN
+                print(f"  ⏸ {sid} 429 in final retry — cooling {wait:.0f}s")
+                time.sleep(wait)
                 try:
                     stats = fetch_cineworld_seat_stats_direct(sid, CW_GUEST_TOKEN)
-                    apply_result(info, sid, stats); loaded += 1
+                    apply_result(info, sid, stats)
+                    loaded += 1
                 except Exception:
                     phase3_failed.append((info, sid))
             else:
                 phase3_failed.append((info, sid))
         except Exception:
             phase3_failed.append((info, sid))
+
         if idx < len(phase2_failed) - 1:
             time.sleep(CW_SLOW_GAP_SECONDS)
 
-    print(f"  ✓ Final: {loaded}/{len(tasks)} enriched")
+    recovered_p3 = len(phase2_failed) - len(phase3_failed)
+    print(f"  [phase 3] {recovered_p3} recovered · "
+          f"{len(phase3_failed)} permanently failed")
+    if phase3_failed:
+        ids = [sid for _, sid in phase3_failed[:8]]
+        suffix = " …" if len(phase3_failed) > 8 else ""
+        print(f"  Failed IDs: {', '.join(ids)}{suffix}")
+    print(f"  ✓ Final: {loaded}/{len(tasks)} sessions enriched")
+
 
 # ─── Vue enrichment ────────────────────────────────────────────────────
 def vue_api_get(path):
@@ -832,7 +956,7 @@ def parse_seat_totals(seats):
 
 def enrich_vue_parallel(movies_data):
     print(f"  ▸ Fetching Vue prices per (cinema, film) pair …")
-    price_map_global = {}
+    price_map_global: Dict[str, Any] = {}
     pairs: Set[Tuple[str, str]] = set()
     for info in movies_data:
         for v in info["vue_sessions"].values():
@@ -841,7 +965,9 @@ def enrich_vue_parallel(movies_data):
     def fetch_prices(pair):
         cid, fid = pair
         try:
-            data = vue_api_get(f"/showings/cinemas/{cid}/films?filmId={fid}&includesSession=true")
+            data = vue_api_get(
+                f"/showings/cinemas/{cid}/films?filmId={fid}&includesSession=true"
+            )
             for film in data.get("result", []):
                 for group in film.get("showingGroups", []):
                     if (group.get("date") or "")[:10] != TARGET_DATE:
@@ -867,7 +993,8 @@ def enrich_vue_parallel(movies_data):
         v["price"] = safe_price(price_map_global.get(sid))
 
     with ThreadPoolExecutor(max_workers=VUE_ENRICH_WORKERS) as pool:
-        futures = {pool.submit(do_one, info, sid): (info, sid) for info, sid in tasks}
+        futures = {pool.submit(do_one, info, sid): (info, sid)
+                   for info, sid in tasks}
         for fut in as_completed(futures):
             done += 1
             _update_watchdog(done=done)
@@ -878,103 +1005,237 @@ def enrich_vue_parallel(movies_data):
                 if failed <= 5:
                     print(f"  ✗ Vue {futures[fut][1]}: {exc}")
 
-# ─── Summary ────────────────────────────────────────────────────────────
+
+# ─── Summary + merge helpers ────────────────────────────────────────────
+def _recompute_chain(showtimes: List[Dict[str, Any]]) -> Dict[str, Any]:
+    tickets = sum((s.get("seats") or {}).get("sold", 0) for s in showtimes)
+    capacity = sum((s.get("seats") or {}).get("total", 0) for s in showtimes)
+    gross = 0.0
+    for s in showtimes:
+        sold = (s.get("seats") or {}).get("sold", 0)
+        price = s.get("price") or s.get("estimated_price") or 0
+        gross += sold * price
+    atp = gross / tickets if tickets > 0 else 0.0
+    fresh = sum(1 for s in showtimes if s.get("source") == "fresh")
+    adv_only = sum(1 for s in showtimes if s.get("source") == "advance")
+    return {
+        "shows": len(showtimes),
+        "tickets": tickets,
+        "capacity": capacity,
+        "atp": round(atp, 2),
+        "gross": round(gross, 2),
+        "source_breakdown": {"fresh": fresh, "advance_only": adv_only},
+        "showtimes": showtimes,
+    }
+
+
+def _combine_chain_totals(vue: Dict[str, Any], cw: Dict[str, Any]) -> Dict[str, Any]:
+    shows = vue.get("shows", 0) + cw.get("shows", 0)
+    tickets = vue.get("tickets", 0) + cw.get("tickets", 0)
+    capacity = vue.get("capacity", 0) + cw.get("capacity", 0)
+    gross = vue.get("gross", 0.0) + cw.get("gross", 0.0)
+    atp = gross / tickets if tickets > 0 else 0.0
+    vb = vue.get("source_breakdown") or {}
+    cb = cw.get("source_breakdown") or {}
+    return {
+        "shows": shows,
+        "tickets": tickets,
+        "capacity": capacity,
+        "gross": round(gross, 2),
+        "atp": round(atp, 2),
+        "source_breakdown": {
+            "fresh": (vb.get("fresh") or 0) + (cb.get("fresh") or 0),
+            "advance_only": (vb.get("advance_only") or 0) + (cb.get("advance_only") or 0),
+        },
+    }
+
+
+def _show_key(s: Dict[str, Any]) -> str:
+    return str(s.get("session_id") or s.get("showtime_id") or "")
+
+
+def _merge_chain(adv: Dict[str, Any], fresh: Dict[str, Any]) -> Dict[str, Any]:
+    adv_shows = {_show_key(s): s for s in (adv.get("showtimes") or []) if _show_key(s)}
+    fresh_shows = {_show_key(s): s for s in (fresh.get("showtimes") or []) if _show_key(s)}
+
+    merged: List[Dict[str, Any]] = []
+    for sid in set(adv_shows) | set(fresh_shows):
+        a = adv_shows.get(sid)
+        f = fresh_shows.get(sid)
+        if f is None:
+            e = dict(a)
+            e["source"] = "advance"
+            merged.append(e)
+        elif a is None:
+            e = dict(f)
+            e["source"] = "fresh"
+            merged.append(e)
+        else:
+            a_sold = (a.get("seats") or {}).get("sold", 0)
+            f_sold = (f.get("seats") or {}).get("sold", 0)
+            base = f if f_sold >= a_sold else a
+            e = dict(base)
+            e["source"] = "fresh" if f_sold >= a_sold else "advance"
+            e["merged_from_both"] = True
+            merged.append(e)
+
+    merged.sort(key=lambda s: (s.get("cinema", ""), s.get("time", "")))
+    return _recompute_chain(merged)
+
+
+def merge_movie_dicts(adv_movies: Dict[str, Any],
+                      fresh_movies: Dict[str, Any]) -> Dict[str, Any]:
+    merged: Dict[str, Any] = {}
+    for title in set(adv_movies) | set(fresh_movies):
+        adv = adv_movies.get(title)
+        fresh = fresh_movies.get(title)
+        if adv is None:
+            merged[title] = fresh
+            continue
+        if fresh is None:
+            merged[title] = adv
+            continue
+        v = _merge_chain(adv.get("vue", {}), fresh.get("vue", {}))
+        c = _merge_chain(adv.get("cineworld", {}), fresh.get("cineworld", {}))
+        merged[title] = {
+            "slug": fresh.get("slug") or adv.get("slug"),
+            "title": fresh.get("title") or adv.get("title"),
+            "vue": v,
+            "cineworld": c,
+            "combined": _combine_chain_totals(v, c),
+        }
+    return merged
+
+
 def compute_summary(movie_info):
-    vue_shows = vue_tickets = vue_capacity = 0
-    vue_gross = 0.0
     vue_showtimes = []
     for sid, info in sorted(movie_info["vue_sessions"].items(),
-                            key=lambda x: (x[1].get("cinema", ""), x[1].get("time_24h", ""))):
+                            key=lambda x: (x[1].get("cinema", ""),
+                                           x[1].get("time_24h", ""))):
         seat = info.get("seats")
         if not seat or seat["total"] == 0:
             continue
         price = info.get("price") or 7.0
-        vue_shows += 1; vue_tickets += seat["sold"]
-        vue_capacity += seat["total"]; vue_gross += seat["sold"] * price
         vue_showtimes.append({
-            "cinema": info.get("cinema", ""), "cinema_id": info["cinema_id"],
-            "time": info.get("time_24h", ""), "formats": info.get("formats", []),
-            "session_id": sid, "seats": seat, "price": round(price, 2),
+            "cinema": info.get("cinema", ""),
+            "cinema_id": info["cinema_id"],
+            "time": info.get("time_24h", ""),
+            "formats": info.get("formats", []),
+            "session_id": sid,
+            "seats": seat,
+            "price": round(price, 2),
+            "source": "fresh",
         })
-    vue_atp = (vue_gross / vue_tickets) if vue_tickets else 0.0
+    vue = _recompute_chain(vue_showtimes)
 
+    vue_atp = vue["atp"]
     cw_atp = (vue_atp * 1.20) if vue_atp > 0 else 8.0
-    cw_shows = cw_tickets = cw_capacity = 0
-    cw_gross = 0.0
+
     cw_showtimes = []
     for sid, info in sorted(movie_info["cineworld_sessions"].items(),
-                            key=lambda x: (x[1].get("cinema", ""), x[1].get("time_24h", ""))):
+                            key=lambda x: (x[1].get("cinema", ""),
+                                           x[1].get("time_24h", ""))):
         seat = info.get("seats")
         if not seat or seat["total"] == 0:
             continue
-        cw_shows += 1; cw_tickets += seat["sold"]
-        cw_capacity += seat["total"]; cw_gross += seat["sold"] * cw_atp
         cw_showtimes.append({
             "cinema": info.get("cinema_ocapi") or info.get("cinema", ""),
             "time": info.get("time_ocapi") or info.get("time_24h", ""),
             "formats": info.get("formats_ocapi") or info.get("formats", []),
-            "showtime_id": sid, "seats": seat, "estimated_price": round(cw_atp, 2),
+            "showtime_id": sid,
+            "seats": seat,
+            "estimated_price": round(cw_atp, 2),
+            "source": "fresh",
         })
+    cw = _recompute_chain(cw_showtimes)
+
+    combined = _combine_chain_totals(vue, cw)
 
     return {
-        "slug": movie_info["slug"], "title": movie_info["title"],
-        "vue": {"shows": vue_shows, "tickets": vue_tickets, "capacity": vue_capacity,
-                "atp": round(vue_atp, 2), "gross": round(vue_gross, 2),
-                "showtimes": vue_showtimes},
-        "cineworld": {"shows": cw_shows, "tickets": cw_tickets, "capacity": cw_capacity,
-                      "atp": round(cw_atp, 2), "gross": round(cw_gross, 2),
-                      "showtimes": cw_showtimes},
-        "combined": {
-            "shows": vue_shows + cw_shows,
-            "tickets": vue_tickets + cw_tickets,
-            "capacity": vue_capacity + cw_capacity,
-            "gross": round(vue_gross + cw_gross, 2),
-            "atp": round((vue_gross + cw_gross) / (vue_tickets + cw_tickets), 2)
-                   if (vue_tickets + cw_tickets) > 0 else 0.0,
-        },
+        "slug": movie_info["slug"],
+        "title": movie_info["title"],
+        "vue": vue,
+        "cineworld": cw,
+        "combined": combined,
     }
 
-# ─── pipeline pieces ───────────────────────────────────────────────────
+
+# ─── Pipeline pieces ───────────────────────────────────────────────────
 def run_discovery_only(args):
     _start_watchdog()
     bootstrap_flicks()
-    movies = discover_top_movies()
-    payload = json.dumps(movies)
+
+    discover_max = args.discover_max if args.discover_max is not None else (
+        100 if args.match else TOP_N_MOVIES
+    )
+    max_pages = args.max_pages if args.max_pages is not None else (
+        8 if args.match else FLICKS_MAX_PAGES
+    )
+    movies = discover_top_movies(max_movies=discover_max, max_pages=max_pages)
+
+    if args.match:
+        movies = filter_movies_by_match(movies, args.match)
+        if not movies:
+            print(f"✗ No movies matched '{args.match}'")
+            _WATCHDOG_STOP.set()
+            return 1
+        print(f"▸ Filtered to {len(movies)} movie(s) matching '{args.match}'")
+
+    payload = {
+        "schema_version": 2,
+        "target_date": TARGET_DATE,
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "match": args.match,
+        "movies": movies,
+    }
     if args.output:
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-        Path(args.output).write_text(payload)
+        Path(args.output).write_text(json.dumps(payload, indent=2))
         print(f"\n  → movie list written to {args.output}")
-    # stdout marker so GH Actions can pipe it if needed
-    print(f"\nMOVIES_JSON={payload}")
+    print(f"\nMOVIES_JSON={json.dumps(payload)}")
     _WATCHDOG_STOP.set()
     return 0
 
 
 def run_shard(args):
     _start_watchdog()
-    if args.movies_json:
+
+    movies: Optional[List[Dict[str, str]]] = None
+    if args.movies_file:
+        raw = json.loads(Path(args.movies_file).read_text())
+        movies = raw.get("movies", []) if isinstance(raw, dict) else raw
+    elif args.movies_json:
         movies = json.loads(args.movies_json)
+        if isinstance(movies, dict):
+            movies = movies.get("movies", [])
     elif os.environ.get("MOVIES_JSON"):
         movies = json.loads(os.environ["MOVIES_JSON"])
-    else:
-        # fallback: run discovery locally so shard is self-sufficient
+        if isinstance(movies, dict):
+            movies = movies.get("movies", [])
+    if movies is None:
         bootstrap_flicks()
         movies = discover_top_movies()
 
     out_path = args.shard_output or f"shard-{args.shard}.json"
+    Path(out_path).parent.mkdir(parents=True, exist_ok=True)
 
     if args.shard >= len(movies):
         print(f"▸ Shard {args.shard}/{args.total_shards}: no movie assigned "
               f"(only {len(movies)} discovered)")
-        payload = {"date": TARGET_DATE, "shard": args.shard,
-                   "total_shards": args.total_shards, "movies": {}}
-        Path(out_path).write_text(json.dumps(payload, indent=2))
+        Path(out_path).write_text(json.dumps({
+            "schema_version": 2,
+            "target_date": TARGET_DATE,
+            "shard": args.shard,
+            "total_shards": args.total_shards,
+            "movies": {},
+        }, indent=2))
         print(f"  → {out_path} (empty)")
         _WATCHDOG_STOP.set()
         return 0
 
     movie = movies[args.shard]
-    print(f"▸ Shard {args.shard}/{args.total_shards}: {movie['title']} ({movie['slug']})")
+    print(f"▸ Shard {args.shard}/{args.total_shards}: "
+          f"{movie['title']} ({movie['slug']})")
 
     bootstrap_flicks()
     movies_data = scan_all_movies([movie])
@@ -995,13 +1256,13 @@ def run_shard(args):
         summaries = [compute_summary(info) for info in movies_data]
 
     payload = {
-        "date": TARGET_DATE,
+        "schema_version": 2,
+        "target_date": TARGET_DATE,
         "shard": args.shard,
         "total_shards": args.total_shards,
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "movies": {s["title"]: s for s in summaries},
     }
-    Path(out_path).parent.mkdir(parents=True, exist_ok=True)
     Path(out_path).write_text(json.dumps(payload, indent=2, ensure_ascii=False))
     print(f"  → {out_path}  ({len(summaries)} movie(s))")
 
@@ -1011,18 +1272,49 @@ def run_shard(args):
 
 def run_combine(args):
     paths = sorted(glob.glob(args.shards_glob))
-    print(f"▸ Combining {len(paths)} shard file(s): {paths}")
-    all_movies: Dict[str, Any] = {}
-    shards_seen = 0
+    print(f"▸ Combining {len(paths)} shard file(s)")
+
+    fresh_movies: Dict[str, Any] = {}
     for p in paths:
         try:
             data = json.loads(Path(p).read_text())
         except Exception as exc:
             print(f"  ⚠ {p}: {exc}")
             continue
-        shards_seen += 1
         for title, m in data.get("movies", {}).items():
-            all_movies[title] = m
+            fresh_movies[title] = m
+    print(f"  Fresh shards contributed: {len(fresh_movies)} movie(s)")
+
+    merge_dirs = [d.strip() for d in (args.merge_from or "").split(",") if d.strip()]
+    merge_stats: Dict[str, int] = {}
+    all_movies: Dict[str, Any] = fresh_movies
+
+    for mdir in merge_dirs:
+        mp = Path(mdir) / date_to_filename(TARGET_DATE)
+        if not mp.exists():
+            print(f"  · no existing {mp} (skip)")
+            continue
+        try:
+            old = json.loads(mp.read_text()).get("movies", {})
+        except Exception as exc:
+            print(f"  ⚠ {mp}: {exc}")
+            continue
+        before = len(all_movies)
+        all_movies = merge_movie_dicts(old, all_movies)
+        merge_stats[mdir] = len(old)
+        print(f"  ✓ merged {len(old)} movie(s) from {mp} "
+              f"({before} fresh → {len(all_movies)} total)")
+
+    if args.output_filter_match:
+        m = args.output_filter_match.strip().lower()
+        all_movies = {t: d for t, d in all_movies.items()
+                      if m in t.lower() or m in (d.get("slug") or "").lower()}
+        print(f"▸ Filtered output → {len(all_movies)} movie(s) "
+              f"matching '{args.output_filter_match}'")
+
+    if not all_movies:
+        print("  ⚠ No data to combine (no shards, no prior data) — skipping write")
+        return 0
 
     out_dir = Path(args.output)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1030,65 +1322,77 @@ def run_combine(args):
     out_path = out_dir / fname
 
     payload = {
-        "date": TARGET_DATE,
+        "schema_version": 2,
+        "target_date": TARGET_DATE,
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "mode": args.mode_label,
         "cinema_chains": ["Cineworld", "Vue"],
         "top_n_movies": TOP_N_MOVIES,
-        "shards_combined": shards_seen,
+        "data_sources": {
+            "fresh_shards": len(paths),
+            "merged_from": merge_stats,
+            "movie_count": len(all_movies),
+        },
         "movies": all_movies,
     }
     out_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False))
-    print(f"  → {out_path} written ({len(all_movies)} movie(s) total)")
+    print(f"  → {out_path}  ({len(all_movies)} movie(s))")
 
     index_path = out_dir / "index.json"
-    dates = {}
+    dates: Dict[str, Dict[str, str]] = {}
     if index_path.exists():
         try:
             dates = {d["date"]: d for d in json.loads(index_path.read_text()).get("dates", [])
                      if isinstance(d, dict) and "date" in d}
         except Exception:
             dates = {}
-    dates[TARGET_DATE] = {"date": TARGET_DATE, "file": fname}
-    idx = {
+    dates[TARGET_DATE] = {"date": TARGET_DATE, "file": fname, "mode": args.mode_label}
+    index_path.write_text(json.dumps({
+        "schema_version": 2,
         "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "cinema_chains": ["Cineworld", "Vue"],
         "dates": sorted(dates.values(), key=lambda d: d["date"]),
-    }
-    index_path.write_text(json.dumps(idx, indent=2))
+    }, indent=2))
     print(f"  → {index_path} updated")
 
     if all_movies:
-        print("\n" + "═" * 112)
-        print(f"  MERGED CINEWORLD + VUE — {TARGET_DATE}")
-        print("═" * 112)
-        print(f"  {'Movie':<32s} | {'CW Sh':>5s} {'CW Tix':>6s} {'CW ATP':>7s} | "
-              f"{'VUE Sh':>6s} {'VUE Tix':>7s} {'VUE ATP':>7s} | "
-              f"{'Tot Tix':>7s} {'Gross':>11s}")
-        print("  " + "─" * 108)
+        print("\n" + "═" * 108)
+        print(f"  {args.mode_label.upper()} — {TARGET_DATE}")
+        print("═" * 108)
+        print(f"  {'Movie':<32s} | {'CW Sh':>5s} {'CW Tix':>6s} | "
+              f"{'VUE Sh':>6s} {'VUE Tix':>7s} | {'Tot Tix':>7s} {'Gross':>11s}")
+        print("  " + "─" * 104)
         for title in sorted(all_movies, key=lambda t: -all_movies[t]["combined"]["tickets"]):
             s = all_movies[title]
             cw, vue, cb = s["cineworld"], s["vue"], s["combined"]
-            print(f"  {title[:32]:<32s} | {cw['shows']:>5d} {cw['tickets']:>6d} "
-                  f"£{cw['atp']:>6.2f} | {vue['shows']:>6d} {vue['tickets']:>7d} "
-                  f"£{vue['atp']:>6.2f} | {cb['tickets']:>7d} £{cb['gross']:>10,.0f}")
-        print("═" * 112)
+            print(f"  {title[:32]:<32s} | {cw['shows']:>5d} {cw['tickets']:>6d} | "
+                  f"{vue['shows']:>6d} {vue['tickets']:>7d} | "
+                  f"{cb['tickets']:>7d} £{cb['gross']:>10,.0f}")
+        print("═" * 108)
     return 0
 
 
 def run_full(args):
     global CW_GUEST_TOKEN
-    print(f"▸ Merged Cineworld+Vue — top {TOP_N_MOVIES} Indian movies — {TARGET_DATE}")
+    print(f"▸ Merged Cineworld+Vue — {TARGET_DATE}")
     t_start = time.time()
     _start_watchdog()
 
     bootstrap_flicks()
-    movies = discover_top_movies()
+    movies = discover_top_movies(max_movies=args.discover_max,
+                                 max_pages=args.max_pages)
+    if args.match:
+        movies = filter_movies_by_match(movies, args.match)
     if not movies:
-        print("✗ no Indian movies discovered"); return 1
+        print("✗ no Indian movies discovered")
+        _WATCHDOG_STOP.set()
+        return 1
 
     movies_data = scan_all_movies(movies)
     if not movies_data:
-        print("No movies with sessions — done"); return 0
+        print("No movies with sessions — done")
+        _WATCHDOG_STOP.set()
+        return 0
 
     print(f"\n▸ Cineworld enrichment …")
     CW_GUEST_TOKEN = fetch_cineworld_guest_token()
@@ -1100,11 +1404,14 @@ def run_full(args):
 
     summaries = [compute_summary(info) for info in movies_data]
 
-    out_dir = Path(args.output); out_dir.mkdir(parents=True, exist_ok=True)
+    out_dir = Path(args.output)
+    out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / date_to_filename(TARGET_DATE)
     payload = {
-        "date": TARGET_DATE,
+        "schema_version": 2,
+        "target_date": TARGET_DATE,
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "mode": "full",
         "cinema_chains": ["Cineworld", "Vue"],
         "top_n_movies": TOP_N_MOVIES,
         "movies": {s["title"]: s for s in summaries},
@@ -1115,18 +1422,39 @@ def run_full(args):
     print(f"\n  Total time: {time.time() - t_start:.1f}s")
     return 0
 
-# ─── entry ─────────────────────────────────────────────────────────────
+
+# ─── Entry ─────────────────────────────────────────────────────────────
 def main():
     parser = argparse.ArgumentParser(description="Cineworld+Vue sharded scraper")
     parser.add_argument("--mode", choices=["full", "discover", "shard", "combine"],
                         default="full")
     parser.add_argument("--shard", type=int, default=0)
     parser.add_argument("--total-shards", type=int, default=TOP_N_MOVIES)
-    parser.add_argument("--movies-json", default=None)
+    parser.add_argument("--movies-json", default=None,
+                        help="Inline JSON with movie list (legacy)")
+    parser.add_argument("--movies-file", default=None,
+                        help="Path to movies.json produced by --mode discover")
     parser.add_argument("--output", default=OUTPUT_DIR,
-                        help="for discover: file path to write. for full/combine: dir")
+                        help="For discover: file path. For full/combine: directory")
     parser.add_argument("--shard-output", default=None)
     parser.add_argument("--shards-glob", default="shard-*.json")
+    parser.add_argument("--match", default=None,
+                        help="Filter discovery by case-insensitive substring "
+                             "on title or slug (e.g. 'king')")
+    parser.add_argument("--discover-max", type=int, default=None,
+                        help="Max movies to collect during discovery "
+                             "(default: TOP_N, or 100 when --match is set)")
+    parser.add_argument("--max-pages", type=int, default=None,
+                        help="Max Flicks genre pages to scan "
+                             "(default: FLICKS_MAX_PAGES, or 8 when --match is set)")
+    parser.add_argument("--merge-from", default=None,
+                        help="Comma-separated dirs to merge prior data from "
+                             "(e.g. 'data/advance,data/boxoffice')")
+    parser.add_argument("--output-filter-match", default=None,
+                        help="Filter final combined output to this substring "
+                             "on title or slug")
+    parser.add_argument("--mode-label", default="advance",
+                        choices=["advance", "boxoffice", "custom", "full"])
     args = parser.parse_args()
 
     if args.mode == "discover":
