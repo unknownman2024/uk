@@ -1,11 +1,15 @@
+
 name: Box Office (UK today)
 
 on:
   workflow_dispatch:
+
   schedule:
-    - cron: '30 22 * * *'         # 22:30 UTC daily — most shows finished
+    - cron: '30 22 * * *'
+
   push:
-    branches: [ main ]
+    branches:
+      - main
     paths:
       - 'main.py'
       - 'requirements.txt'
@@ -24,131 +28,246 @@ env:
 jobs:
   discover:
     runs-on: ubuntu-latest
+
     services:
       flaresolverr:
         image: flaresolverr/flaresolverr:latest
-        ports: [ 8191:8191 ]
-        env: { LOG_LEVEL: info }
+        ports:
+          - 8191:8191
+        env:
+          LOG_LEVEL: info
+
     outputs:
       target_date: ${{ steps.disc.outputs.target_date }}
       shard_indices: ${{ steps.disc.outputs.shard_indices }}
+      shard_count: ${{ steps.disc.outputs.shard_count }}
+
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
+        with:
+          fetch-depth: 0
+
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
+
       - run: pip install -r requirements.txt
+
       - name: Wait for FlareSolverr
         run: |
           for i in $(seq 1 40); do
             curl -sf http://localhost:8191/health >/dev/null && exit 0
             sleep 2
-          done; exit 1
+          done
+          exit 1
+
       - name: Discover movies (UK today)
         id: disc
+        env:
+          TARGET_DATE: ''
         run: |
-          mkdir -p data/shards data/boxoffice data/advance
-          # Force "today" regardless of the import-time UK+1 default
           export TARGET_DATE=$(TZ='Europe/London' date +%Y-%m-%d)
+
           echo "Target date: $TARGET_DATE"
+
+          mkdir -p data/shards data/boxoffice data/advance
+
           python main.py --mode discover --output data/movies.json
-          echo "target_date=$(jq -r '.target_date' data/movies.json)" >> $GITHUB_OUTPUT
-          count=$(jq '.movies | length' data/movies.json)
-          echo "shard_indices=$(python3 -c "import json;print(json.dumps(list(range($count))))")" >> $GITHUB_OUTPUT
+
+          ACTUAL_DATE=$(jq -er '.target_date' data/movies.json)
+
+          if [ "$ACTUAL_DATE" != "$TARGET_DATE" ]; then
+            echo "Date mismatch: expected $TARGET_DATE, got $ACTUAL_DATE"
+            exit 1
+          fi
+
+          COUNT=$(jq -er '.movies | length' data/movies.json)
+
+          echo "target_date=$ACTUAL_DATE" >> "$GITHUB_OUTPUT"
+          echo "shard_count=$COUNT" >> "$GITHUB_OUTPUT"
+
+          python3 -c "import json; print('shard_indices=' + json.dumps(list(range($COUNT))))" >> "$GITHUB_OUTPUT"
+
+          jq -r '.movies[] | "  - \(.title) (\(.slug))"' data/movies.json
+
       - name: Commit movies list
         run: |
-          git config user.name  "github-actions[bot]"
+          git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           git add data/movies.json
-          git diff --cached --quiet && exit 0
+
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+
           git commit -m "chore(boxoffice): discover movies for ${{ steps.disc.outputs.target_date }}"
+
           for i in 1 2 3 4 5; do
-            git pull --rebase --autostash origin "${GITHUB_REF_NAME}" \
-              && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            git pull --rebase --autostash origin main &&
+            git push origin HEAD:main && exit 0
+
             sleep $((i*3))
-          done; exit 1
+          done
+
+          exit 1
 
   shard:
     needs: discover
-    if: needs.discover.outputs.shard_indices != '[]'
+
+    if: needs.discover.outputs.shard_count != '0'
+
     runs-on: ubuntu-latest
+
     strategy:
       fail-fast: false
       matrix:
         shard: ${{ fromJson(needs.discover.outputs.shard_indices) }}
+
     services:
       flaresolverr:
         image: flaresolverr/flaresolverr:latest
-        ports: [ 8191:8191 ]
-        env: { LOG_LEVEL: info }
+        ports:
+          - 8191:8191
+        env:
+          LOG_LEVEL: info
+
     env:
       TARGET_DATE: ${{ needs.discover.outputs.target_date }}
+      SHARD_COUNT: ${{ needs.discover.outputs.shard_count }}
+
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
+        with:
+          fetch-depth: 0
+
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
+
       - run: pip install -r requirements.txt
+
       - name: Wait for FlareSolverr
         run: |
           for i in $(seq 1 40); do
             curl -sf http://localhost:8191/health >/dev/null && exit 0
             sleep 2
-          done; exit 1
+          done
+          exit 1
+
+      - name: Get latest movies list
+        run: |
+          git pull --rebase origin main
+
+          test -f data/movies.json || {
+            echo "data/movies.json missing"
+            exit 1
+          }
+
       - name: Run shard ${{ matrix.shard }}
         run: |
           python main.py --mode shard \
-            --shard ${{ matrix.shard }} \
-            --total-shards ${{ needs.discover.outputs.shard_indices && length(fromJson(needs.discover.outputs.shard_indices)) || 10 }} \
+            --shard "${{ matrix.shard }}" \
+            --total-shards "$SHARD_COUNT" \
             --movies-file data/movies.json \
-            --shard-output data/shards/boxoffice-shard-${{ matrix.shard }}.json
+            --shard-output "data/shards/boxoffice-shard-${TARGET_DATE}-${{ matrix.shard }}.json"
+
       - name: Commit shard
         run: |
-          git config user.name  "github-actions[bot]"
+          git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/shards/boxoffice-shard-${{ matrix.shard }}.json
-          git diff --cached --quiet && exit 0
-          git commit -m "chore(boxoffice): shard ${{ matrix.shard }} for ${{ env.TARGET_DATE }}"
+
+          git add "data/shards/boxoffice-shard-${TARGET_DATE}-${{ matrix.shard }}.json"
+
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+
+          git commit -m "chore(boxoffice): shard ${{ matrix.shard }} for $TARGET_DATE"
+
           for i in 1 2 3 4 5; do
-            git pull --rebase --autostash origin "${GITHUB_REF_NAME}" \
-              && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            git pull --rebase --autostash origin main &&
+            git push origin HEAD:main && exit 0
+
             sleep $((i*3))
-          done; exit 1
+          done
+
+          exit 1
 
   combine:
-    needs: [ discover, shard ]
-    if: always() && needs.discover.outputs.target_date != ''
+    needs:
+      - discover
+      - shard
+
+    if: >-
+      always() &&
+      needs.discover.result == 'success' &&
+      needs.discover.outputs.target_date != '' &&
+      (needs.shard.result == 'success' || needs.shard.result == 'skipped')
+
     runs-on: ubuntu-latest
+
     env:
       TARGET_DATE: ${{ needs.discover.outputs.target_date }}
+      SHARD_COUNT: ${{ needs.discover.outputs.shard_count }}
+
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
+        with:
+          fetch-depth: 0
+
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
+
       - run: pip install -r requirements.txt
+
+      - name: Get latest files
+        run: |
+          git pull --rebase origin main
+
       - name: Combine + merge with advance
         run: |
+          if [ "$SHARD_COUNT" = "0" ]; then
+            echo "No movies discovered for $TARGET_DATE"
+            exit 0
+          fi
+
+          SHARD_GLOB="data/shards/boxoffice-shard-${TARGET_DATE}-*.json"
+
+          if ! compgen -G "$SHARD_GLOB" >/dev/null; then
+            echo "No shard files found for $TARGET_DATE"
+            exit 1
+          fi
+
           python main.py --mode combine \
-            --shards-glob 'data/shards/boxoffice-shard-*.json' \
+            --shards-glob "$SHARD_GLOB" \
             --output data/boxoffice \
             --merge-from data/advance,data/boxoffice \
             --mode-label boxoffice
+
       - name: Commit final
+        if: env.SHARD_COUNT != '0'
         run: |
-          git config user.name  "github-actions[bot]"
+          git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           git add data/boxoffice/
-          git diff --cached --quiet && exit 0
-          git commit -m "chore(boxoffice): publish ${{ env.TARGET_DATE }}"
+
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+
+          git commit -m "chore(boxoffice): publish $TARGET_DATE"
+
           for i in 1 2 3 4 5; do
-            git pull --rebase --autostash origin "${GITHUB_REF_NAME}" \
-              && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            git pull --rebase --autostash origin main &&
+            git push origin HEAD:main && exit 0
+
             sleep $((i*3))
-          done; exit 1
+          done
+
+          exit 1
