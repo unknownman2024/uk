@@ -1,9 +1,9 @@
 {
   "schema_version": 3,
-  "target_date": "2026-12-09",
+  "target_date": "2026-12-10",
   "shard": 0,
   "total_shards": 10,
-  "generated_at": "2026-12-08T13:12:56Z",
+  "generated_at": "2026-12-09T19:37:28Z",
   "movies": {
     "Train 2026": {
       "slug": "train-2026",
@@ -21,69 +21,55 @@
         "showtimes": []
       },
       "cineworld": {
-        "shows": 28,
-        "tickets": 38,
-        "capacity": 7076,
+        "shows": 29,
+        "tickets": 37,
+        "capacity": 6323,
         "atp": 8.0,
-        "gross": 304.0,
+        "gross": 296.0,
         "source_breakdown": {
-          "fresh": 28,
+          "fresh": 29,
           "advance_only": 0
         },
         "showtimes": [
           {
-            "cinema": "Cineworld Ashford",
-            "time": "20:00",
+            "cinema": "Cineworld (Queens Link) Aberdeen",
+            "time": "19:15",
             "formats": [
               "Tamil"
             ],
-            "showtime_id": "035-256536",
+            "showtime_id": "022-204950",
             "seats": {
-              "sold": 0,
-              "total": 204
+              "sold": 5,
+              "total": 210
             },
             "estimated_price": 8.0,
             "source": "fresh"
           },
           {
-            "cinema": "Cineworld Ashton-under-Lyne",
+            "cinema": "Cineworld Barnsley",
             "time": "19:30",
             "formats": [
               "Laser",
               "Tamil"
             ],
-            "showtime_id": "068-306203",
+            "showtime_id": "119-81023",
             "seats": {
               "sold": 3,
-              "total": 97
+              "total": 112
             },
             "estimated_price": 8.0,
             "source": "fresh"
           },
           {
-            "cinema": "Cineworld Basildon",
-            "time": "21:10",
+            "cinema": "Cineworld Bexleyheath",
+            "time": "19:40",
             "formats": [
               "Tamil"
             ],
-            "showtime_id": "100-236597",
+            "showtime_id": "027-188306",
             "seats": {
-              "sold": 5,
-              "total": 57
-            },
-            "estimated_price": 8.0,
-            "source": "fresh"
-          },
-          {
-            "cinema": "Cineworld Bracknell",
-            "time": "20:00",
-            "formats": [
-              "Tamil"
-            ],
-            "showtime_id": "107-145485",
-            "seats": {
-              "sold": 4,
-              "total": 76
+              "sold": 0,
+              "total": 157
             },
             "estimated_price": 8.0,
             "source": "fresh"
@@ -94,9 +80,9 @@
             "formats": [
               "Tamil"
             ],
-            "showtime_id": "058-316355",
+            "showtime_id": "058-316356",
             "seats": {
-              "sold": 2,
+              "sold": 0,
               "total": 236
             },
             "estimated_price": 8.0,
@@ -108,10 +94,24 @@
             "formats": [
               "Tamil"
             ],
-            "showtime_id": "058-316507",
+            "showtime_id": "058-316508",
+            "seats": {
+              "sold": 2,
+              "total": 190
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Burton-on-Trent",
+            "time": "12:30",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "047-189221",
             "seats": {
               "sold": 0,
-              "total": 190
+              "total": 138
             },
             "estimated_price": 8.0,
             "source": "fresh"
@@ -122,7 +122,7 @@
             "formats": [
               "Tamil"
             ],
-            "showtime_id": "036-200899",
+            "showtime_id": "036-200900",
             "seats": {
               "sold": 0,
               "total": 129
@@ -136,7 +136,7 @@
             "formats": [
               "Tamil"
             ],
-            "showtime_id": "023-320204",
+            "showtime_id": "023-320207",
             "seats": {
               "sold": 0,
               "total": 304
@@ -150,7 +150,7 @@
             "formats": [
               "Tamil"
             ],
-            "showtime_id": "023-320205",
+            "showtime_id": "023-320208",
             "seats": {
               "sold": 0,
               "total": 304
@@ -164,9 +164,9 @@
             "formats": [
               "Tamil"
             ],
-            "showtime_id": "023-320206",
+            "showtime_id": "023-320209",
             "seats": {
-              "sold": 0,
+              "sold": 4,
               "total": 304
             },
             "estimated_price": 8.0,
@@ -178,7 +178,7 @@
             "formats": [
               "Tamil"
             ],
-            "showtime_id": "023-320126",
+            "showtime_id": "023-320127",
             "seats": {
               "sold": 0,
               "total": 206
@@ -190,13 +190,12 @@
             "cinema": "Cineworld Ilford",
             "time": "11:20",
             "formats": [
-              "Laser",
               "Tamil"
             ],
-            "showtime_id": "060-236227",
+            "showtime_id": "060-236272",
             "seats": {
               "sold": 0,
-              "total": 435
+              "total": 282
             },
             "estimated_price": 8.0,
             "source": "fresh"
@@ -205,13 +204,12 @@
             "cinema": "Cineworld Ilford",
             "time": "14:20",
             "formats": [
-              "Laser",
               "Tamil"
             ],
-            "showtime_id": "060-236228",
+            "showtime_id": "060-236273",
             "seats": {
-              "sold": 2,
-              "total": 435
+              "sold": 0,
+              "total": 282
             },
             "estimated_price": 8.0,
             "source": "fresh"
@@ -220,13 +218,12 @@
             "cinema": "Cineworld Ilford",
             "time": "17:20",
             "formats": [
-              "Laser",
               "Tamil"
             ],
-            "showtime_id": "060-236229",
+            "showtime_id": "060-236274",
             "seats": {
-              "sold": 0,
-              "total": 435
+              "sold": 3,
+              "total": 282
             },
             "estimated_price": 8.0,
             "source": "fresh"
@@ -235,13 +232,12 @@
             "cinema": "Cineworld Ilford",
             "time": "20:20",
             "formats": [
-              "Laser",
               "Tamil"
             ],
-            "showtime_id": "060-236230",
+            "showtime_id": "060-236275",
             "seats": {
-              "sold": 8,
-              "total": 435
+              "sold": 6,
+              "total": 282
             },
             "estimated_price": 8.0,
             "source": "fresh"
@@ -253,7 +249,7 @@
               "Laser",
               "Tamil"
             ],
-            "showtime_id": "118-70600",
+            "showtime_id": "118-70603",
             "seats": {
               "sold": 0,
               "total": 205
@@ -268,22 +264,7 @@
               "Laser",
               "Tamil"
             ],
-            "showtime_id": "118-70599",
-            "seats": {
-              "sold": 0,
-              "total": 205
-            },
-            "estimated_price": 8.0,
-            "source": "fresh"
-          },
-          {
-            "cinema": "Cineworld London Hounslow",
-            "time": "20:20",
-            "formats": [
-              "Laser",
-              "Tamil"
-            ],
-            "showtime_id": "118-70598",
+            "showtime_id": "118-70602",
             "seats": {
               "sold": 0,
               "total": 205
@@ -295,13 +276,12 @@
             "cinema": "Cineworld Luton",
             "time": "14:10",
             "formats": [
-              "Laser",
               "Tamil"
             ],
-            "showtime_id": "030-228822",
+            "showtime_id": "030-228874",
             "seats": {
               "sold": 0,
-              "total": 422
+              "total": 138
             },
             "estimated_price": 8.0,
             "source": "fresh"
@@ -310,13 +290,12 @@
             "cinema": "Cineworld Luton",
             "time": "17:20",
             "formats": [
-              "Laser",
               "Tamil"
             ],
-            "showtime_id": "030-228831",
+            "showtime_id": "030-228873",
             "seats": {
               "sold": 0,
-              "total": 422
+              "total": 138
             },
             "estimated_price": 8.0,
             "source": "fresh"
@@ -327,24 +306,70 @@
             "formats": [
               "Tamil"
             ],
-            "showtime_id": "030-228816",
+            "showtime_id": "030-228857",
             "seats": {
-              "sold": 0,
+              "sold": 1,
               "total": 285
             },
             "estimated_price": 8.0,
             "source": "fresh"
           },
           {
-            "cinema": "Cineworld Newcastle",
-            "time": "20:30",
+            "cinema": "Cineworld South Ruislip",
+            "time": "11:45",
             "formats": [
+              "Laser",
               "Tamil"
             ],
-            "showtime_id": "105-201298",
+            "showtime_id": "106-140091",
+            "seats": {
+              "sold": 0,
+              "total": 137
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld South Ruislip",
+            "time": "14:15",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "106-140236",
+            "seats": {
+              "sold": 0,
+              "total": 238
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld South Ruislip",
+            "time": "17:20",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "106-140237",
+            "seats": {
+              "sold": 0,
+              "total": 238
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld South Ruislip",
+            "time": "20:20",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "106-140238",
             "seats": {
               "sold": 8,
-              "total": 201
+              "total": 238
             },
             "estimated_price": 8.0,
             "source": "fresh"
@@ -355,9 +380,9 @@
             "formats": [
               "Tamil"
             ],
-            "showtime_id": "093-138194",
+            "showtime_id": "093-138196",
             "seats": {
-              "sold": 0,
+              "sold": 2,
               "total": 154
             },
             "estimated_price": 8.0,
@@ -369,9 +394,9 @@
             "formats": [
               "Tamil"
             ],
-            "showtime_id": "093-138195",
+            "showtime_id": "093-138197",
             "seats": {
-              "sold": 4,
+              "sold": 0,
               "total": 154
             },
             "estimated_price": 8.0,
@@ -383,7 +408,7 @@
             "formats": [
               "Tamil"
             ],
-            "showtime_id": "082-174585",
+            "showtime_id": "082-174586",
             "seats": {
               "sold": 0,
               "total": 288
@@ -397,9 +422,9 @@
             "formats": [
               "Tamil"
             ],
-            "showtime_id": "082-174513",
+            "showtime_id": "082-174515",
             "seats": {
-              "sold": 1,
+              "sold": 2,
               "total": 156
             },
             "estimated_price": 8.0,
@@ -411,24 +436,10 @@
             "formats": [
               "Tamil"
             ],
-            "showtime_id": "082-174632",
-            "seats": {
-              "sold": 0,
-              "total": 331
-            },
-            "estimated_price": 8.0,
-            "source": "fresh"
-          },
-          {
-            "cinema": "Cineworld at The O2 Greenwich",
-            "time": "19:15",
-            "formats": [
-              "Tamil"
-            ],
-            "showtime_id": "077-300458",
+            "showtime_id": "082-174633",
             "seats": {
               "sold": 1,
-              "total": 201
+              "total": 331
             },
             "estimated_price": 8.0,
             "source": "fresh"
@@ -450,7 +461,7 @@
             "cinema": "Showcase Cinema de Lux Derby",
             "time": "21:15",
             "formats": [],
-            "session_id": "df437a1c-919f-5e11-b25c-179c637df37d",
+            "session_id": "09d44a4b-ac95-5483-bc09-6201aeb350c1",
             "seats": {
               "sold": 1,
               "total": 104,
@@ -465,13 +476,13 @@
         ]
       },
       "combined": {
-        "shows": 29,
-        "tickets": 39,
-        "capacity": 7180,
-        "gross": 311.5,
+        "shows": 30,
+        "tickets": 38,
+        "capacity": 6427,
+        "gross": 303.5,
         "atp": 7.99,
         "source_breakdown": {
-          "fresh": 29,
+          "fresh": 30,
           "advance_only": 0
         }
       }
