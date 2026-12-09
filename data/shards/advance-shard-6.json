@@ -1,9 +1,9 @@
 {
   "schema_version": 3,
-  "target_date": "2026-12-09",
+  "target_date": "2026-12-10",
   "shard": 6,
   "total_shards": 10,
-  "generated_at": "2026-12-08T13:07:11Z",
+  "generated_at": "2026-12-09T19:36:59Z",
   "movies": {
     "Cosmic Samson": {
       "slug": "cosmic-samson",
@@ -21,13 +21,13 @@
         "showtimes": []
       },
       "cineworld": {
-        "shows": 3,
-        "tickets": 3,
-        "capacity": 295,
+        "shows": 5,
+        "tickets": 16,
+        "capacity": 694,
         "atp": 8.0,
-        "gross": 24.0,
+        "gross": 128.0,
         "source_breakdown": {
-          "fresh": 3,
+          "fresh": 5,
           "advance_only": 0
         },
         "showtimes": [
@@ -37,10 +37,38 @@
             "formats": [
               "Malayalam"
             ],
-            "showtime_id": "117-93058",
+            "showtime_id": "117-93059",
             "seats": {
-              "sold": 1,
+              "sold": 6,
               "total": 125
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Feltham",
+            "time": "20:25",
+            "formats": [
+              "Malayalam"
+            ],
+            "showtime_id": "023-320486",
+            "seats": {
+              "sold": 0,
+              "total": 304
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "11:20",
+            "formats": [
+              "Malayalam"
+            ],
+            "showtime_id": "060-236440",
+            "seats": {
+              "sold": 5,
+              "total": 95
             },
             "estimated_price": 8.0,
             "source": "fresh"
@@ -51,9 +79,9 @@
             "formats": [
               "Malayalam"
             ],
-            "showtime_id": "060-236439",
+            "showtime_id": "060-236441",
             "seats": {
-              "sold": 1,
+              "sold": 3,
               "total": 95
             },
             "estimated_price": 8.0,
@@ -65,9 +93,9 @@
             "formats": [
               "Malayalam"
             ],
-            "showtime_id": "030-228823",
+            "showtime_id": "030-228849",
             "seats": {
-              "sold": 1,
+              "sold": 2,
               "total": 75
             },
             "estimated_price": 8.0,
@@ -88,13 +116,13 @@
         "showtimes": []
       },
       "combined": {
-        "shows": 3,
-        "tickets": 3,
-        "capacity": 295,
-        "gross": 24.0,
+        "shows": 5,
+        "tickets": 16,
+        "capacity": 694,
+        "gross": 128.0,
         "atp": 8.0,
         "source_breakdown": {
-          "fresh": 3,
+          "fresh": 5,
           "advance_only": 0
         }
       }
