@@ -1,0 +1,107 @@
+{
+  "schema_version": 3,
+  "target_date": "2026-12-09",
+  "shard": 7,
+  "total_shards": 10,
+  "generated_at": "2026-12-09T07:00:22Z",
+  "movies": {
+    "Gunmaaster G9": {
+      "slug": "gunmaaster-g9",
+      "title": "Gunmaaster G9",
+      "vue": {
+        "shows": 1,
+        "tickets": 15,
+        "capacity": 116,
+        "atp": 5.49,
+        "gross": 82.35,
+        "source_breakdown": {
+          "fresh": 1,
+          "advance_only": 0
+        },
+        "showtimes": [
+          {
+            "cinema": "Vue Cinemas Birmingham",
+            "cinema_id": "10015",
+            "time": "11:55",
+            "formats": [
+              "Hindi"
+            ],
+            "session_id": "827554",
+            "seats": {
+              "sold": 15,
+              "total": 116
+            },
+            "price": 5.49,
+            "source": "fresh"
+          }
+        ]
+      },
+      "cineworld": {
+        "shows": 2,
+        "tickets": 1,
+        "capacity": 145,
+        "atp": 6.59,
+        "gross": 6.59,
+        "source_breakdown": {
+          "fresh": 2,
+          "advance_only": 0
+        },
+        "showtimes": [
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "13:10",
+            "formats": [
+              "Hindi",
+              "Laser"
+            ],
+            "showtime_id": "118-70458",
+            "seats": {
+              "sold": 1,
+              "total": 84
+            },
+            "estimated_price": 6.59,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld South Ruislip",
+            "time": "11:00",
+            "formats": [
+              "Hindi",
+              "Laser"
+            ],
+            "showtime_id": "106-140245",
+            "seats": {
+              "sold": 0,
+              "total": 61
+            },
+            "estimated_price": 6.59,
+            "source": "fresh"
+          }
+        ]
+      },
+      "showcase": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
+      "combined": {
+        "shows": 3,
+        "tickets": 16,
+        "capacity": 261,
+        "gross": 88.94,
+        "atp": 5.56,
+        "source_breakdown": {
+          "fresh": 3,
+          "advance_only": 0
+        }
+      }
+    }
+  }
+}
