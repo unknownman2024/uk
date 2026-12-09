@@ -1,19 +1,19 @@
 {
   "schema_version": 3,
-  "target_date": "2026-12-09",
+  "target_date": "2026-12-10",
   "shard": 7,
   "total_shards": 10,
-  "generated_at": "2026-12-08T13:08:52Z",
+  "generated_at": "2026-12-09T19:37:33Z",
   "movies": {
     "Gunmaaster G9": {
       "slug": "gunmaaster-g9",
       "title": "Gunmaaster G9",
       "vue": {
         "shows": 1,
-        "tickets": 6,
-        "capacity": 116,
+        "tickets": 10,
+        "capacity": 149,
         "atp": 5.49,
-        "gross": 32.94,
+        "gross": 54.9,
         "source_breakdown": {
           "fresh": 1,
           "advance_only": 0
@@ -22,14 +22,14 @@
           {
             "cinema": "Vue Cinemas Birmingham",
             "cinema_id": "10015",
-            "time": "11:55",
+            "time": "21:10",
             "formats": [
               "Hindi"
             ],
-            "session_id": "827554",
+            "session_id": "827766",
             "seats": {
-              "sold": 6,
-              "total": 116
+              "sold": 10,
+              "total": 149
             },
             "price": 5.49,
             "source": "fresh"
@@ -37,13 +37,13 @@
         ]
       },
       "cineworld": {
-        "shows": 1,
-        "tickets": 1,
-        "capacity": 84,
+        "shows": 2,
+        "tickets": 5,
+        "capacity": 145,
         "atp": 6.59,
-        "gross": 6.59,
+        "gross": 32.95,
         "source_breakdown": {
-          "fresh": 1,
+          "fresh": 2,
           "advance_only": 0
         },
         "showtimes": [
@@ -54,10 +54,25 @@
               "Hindi",
               "Laser"
             ],
-            "showtime_id": "118-70458",
+            "showtime_id": "118-70459",
             "seats": {
-              "sold": 1,
+              "sold": 3,
               "total": 84
+            },
+            "estimated_price": 6.59,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld South Ruislip",
+            "time": "11:00",
+            "formats": [
+              "Hindi",
+              "Laser"
+            ],
+            "showtime_id": "106-140246",
+            "seats": {
+              "sold": 2,
+              "total": 61
             },
             "estimated_price": 6.59,
             "source": "fresh"
@@ -77,13 +92,13 @@
         "showtimes": []
       },
       "combined": {
-        "shows": 2,
-        "tickets": 7,
-        "capacity": 200,
-        "gross": 39.53,
-        "atp": 5.65,
+        "shows": 3,
+        "tickets": 15,
+        "capacity": 294,
+        "gross": 87.85,
+        "atp": 5.86,
         "source_breakdown": {
-          "fresh": 2,
+          "fresh": 3,
           "advance_only": 0
         }
       }
