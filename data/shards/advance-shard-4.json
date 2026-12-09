@@ -1,9 +1,9 @@
 {
   "schema_version": 3,
-  "target_date": "2026-12-09",
+  "target_date": "2026-12-10",
   "shard": 4,
   "total_shards": 10,
-  "generated_at": "2026-12-08T13:07:09Z",
+  "generated_at": "2026-12-09T19:37:03Z",
   "movies": {
     "Alias Rukmini": {
       "slug": "alias-rukmini",
@@ -21,13 +21,13 @@
         "showtimes": []
       },
       "cineworld": {
-        "shows": 4,
-        "tickets": 27,
-        "capacity": 583,
+        "shows": 1,
+        "tickets": 5,
+        "capacity": 180,
         "atp": 8.0,
-        "gross": 216.0,
+        "gross": 40.0,
         "source_breakdown": {
-          "fresh": 4,
+          "fresh": 1,
           "advance_only": 0
         },
         "showtimes": [
@@ -37,53 +37,10 @@
             "formats": [
               "Telugu"
             ],
-            "showtime_id": "060-236511",
+            "showtime_id": "060-236365",
             "seats": {
-              "sold": 9,
+              "sold": 5,
               "total": 180
-            },
-            "estimated_price": 8.0,
-            "source": "fresh"
-          },
-          {
-            "cinema": "Cineworld London Hounslow",
-            "time": "19:40",
-            "formats": [
-              "Laser",
-              "Telugu"
-            ],
-            "showtime_id": "118-70726",
-            "seats": {
-              "sold": 8,
-              "total": 145
-            },
-            "estimated_price": 8.0,
-            "source": "fresh"
-          },
-          {
-            "cinema": "Cineworld Luton",
-            "time": "19:50",
-            "formats": [
-              "Telugu"
-            ],
-            "showtime_id": "030-228840",
-            "seats": {
-              "sold": 0,
-              "total": 138
-            },
-            "estimated_price": 8.0,
-            "source": "fresh"
-          },
-          {
-            "cinema": "Cineworld Newcastle",
-            "time": "18:50",
-            "formats": [
-              "Telugu"
-            ],
-            "showtime_id": "105-201134",
-            "seats": {
-              "sold": 10,
-              "total": 120
             },
             "estimated_price": 8.0,
             "source": "fresh"
@@ -103,13 +60,13 @@
         "showtimes": []
       },
       "combined": {
-        "shows": 4,
-        "tickets": 27,
-        "capacity": 583,
-        "gross": 216.0,
+        "shows": 1,
+        "tickets": 5,
+        "capacity": 180,
+        "gross": 40.0,
         "atp": 8.0,
         "source_breakdown": {
-          "fresh": 4,
+          "fresh": 1,
           "advance_only": 0
         }
       }
