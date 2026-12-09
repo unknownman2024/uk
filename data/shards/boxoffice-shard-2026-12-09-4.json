@@ -1,0 +1,132 @@
+{
+  "schema_version": 3,
+  "target_date": "2026-12-09",
+  "shard": 4,
+  "total_shards": 10,
+  "generated_at": "2026-12-09T07:00:20Z",
+  "movies": {
+    "Alias Rukmini": {
+      "slug": "alias-rukmini",
+      "title": "Alias Rukmini",
+      "vue": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
+      "cineworld": {
+        "shows": 5,
+        "tickets": 61,
+        "capacity": 678,
+        "atp": 8.0,
+        "gross": 488.0,
+        "source_breakdown": {
+          "fresh": 5,
+          "advance_only": 0
+        },
+        "showtimes": [
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "19:50",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "060-236511",
+            "seats": {
+              "sold": 28,
+              "total": 180
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "20:30",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "060-236896",
+            "seats": {
+              "sold": 1,
+              "total": 95
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "19:40",
+            "formats": [
+              "Laser",
+              "Telugu"
+            ],
+            "showtime_id": "118-70726",
+            "seats": {
+              "sold": 12,
+              "total": 145
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "19:50",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "030-228840",
+            "seats": {
+              "sold": 4,
+              "total": 138
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Newcastle",
+            "time": "18:50",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "105-201134",
+            "seats": {
+              "sold": 16,
+              "total": 120
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          }
+        ]
+      },
+      "showcase": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
+      "combined": {
+        "shows": 5,
+        "tickets": 61,
+        "capacity": 678,
+        "gross": 488.0,
+        "atp": 8.0,
+        "source_breakdown": {
+          "fresh": 5,
+          "advance_only": 0
+        }
+      }
+    }
+  }
+}
