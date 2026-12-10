@@ -1,0 +1,75 @@
+{
+  "schema_version": 3,
+  "target_date": "2026-12-10",
+  "shard": 4,
+  "total_shards": 10,
+  "generated_at": "2026-12-10T10:41:13Z",
+  "movies": {
+    "Alias Rukmini": {
+      "slug": "alias-rukmini",
+      "title": "Alias Rukmini",
+      "vue": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
+      "cineworld": {
+        "shows": 1,
+        "tickets": 13,
+        "capacity": 180,
+        "atp": 8.0,
+        "gross": 104.0,
+        "source_breakdown": {
+          "fresh": 1,
+          "advance_only": 0
+        },
+        "showtimes": [
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "19:50",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "060-236365",
+            "seats": {
+              "sold": 13,
+              "total": 180
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          }
+        ]
+      },
+      "showcase": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
+      "combined": {
+        "shows": 1,
+        "tickets": 13,
+        "capacity": 180,
+        "gross": 104.0,
+        "atp": 8.0,
+        "source_breakdown": {
+          "fresh": 1,
+          "advance_only": 0
+        }
+      }
+    }
+  }
+}
