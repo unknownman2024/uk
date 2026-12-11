@@ -1,9 +1,21 @@
 {
   "schema_version": 3,
   "target_date": "2026-12-11",
-  "generated_at": "2026-12-10T21:34:04Z",
+  "generated_at": "2026-12-11T11:43:00Z",
   "match": null,
   "movies": [
+    {
+      "slug": "mr-bhaarath",
+      "title": "Mr Bhaarath"
+    },
+    {
+      "slug": "gursheed-mohamad-singh",
+      "title": "Gursheed Mohamad Singh"
+    },
+    {
+      "slug": "family-boy",
+      "title": "Family Boy"
+    },
     {
       "slug": "train-2026",
       "title": "Train 2026"
@@ -29,20 +41,8 @@
       "title": "Mayan 2026"
     },
     {
-      "slug": "cosmic-samson",
-      "title": "Cosmic Samson"
-    },
-    {
       "slug": "gunmaaster-g9",
       "title": "Gunmaaster G9"
-    },
-    {
-      "slug": "sanjog",
-      "title": "Sanjog"
-    },
-    {
-      "slug": "yeh-prem-mol-liya",
-      "title": "Yeh Prem Mol Liya"
     }
   ]
 }
