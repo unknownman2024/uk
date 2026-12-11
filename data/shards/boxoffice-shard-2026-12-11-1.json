@@ -1,0 +1,396 @@
+{
+  "schema_version": 3,
+  "target_date": "2026-12-11",
+  "shard": 1,
+  "total_shards": 10,
+  "generated_at": "2026-12-11T11:44:15Z",
+  "movies": {
+    "Gursheed Mohamad Singh": {
+      "slug": "gursheed-mohamad-singh",
+      "title": "Gursheed Mohamad Singh",
+      "vue": {
+        "shows": 3,
+        "tickets": 0,
+        "capacity": 503,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 3,
+          "advance_only": 0
+        },
+        "showtimes": [
+          {
+            "cinema": "Vue Cinemas Birmingham",
+            "cinema_id": "10015",
+            "time": "20:45",
+            "formats": [
+              "Punjabi"
+            ],
+            "session_id": "828864",
+            "seats": {
+              "sold": 0,
+              "total": 135
+            },
+            "price": 5.49,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Vue Cinemas Birmingham",
+            "cinema_id": "10015",
+            "time": "22:50",
+            "formats": [
+              "Punjabi"
+            ],
+            "session_id": "828774",
+            "seats": {
+              "sold": 0,
+              "total": 211
+            },
+            "price": 5.49,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Vue Cinemas Romford",
+            "cinema_id": "10013",
+            "time": "20:40",
+            "formats": [
+              "Laser",
+              "Punjabi"
+            ],
+            "session_id": "652142",
+            "seats": {
+              "sold": 0,
+              "total": 157
+            },
+            "price": 4.99,
+            "source": "fresh"
+          }
+        ]
+      },
+      "cineworld": {
+        "shows": 20,
+        "tickets": 14,
+        "capacity": 3170,
+        "atp": 8.0,
+        "gross": 112.0,
+        "source_breakdown": {
+          "fresh": 20,
+          "advance_only": 0
+        },
+        "showtimes": [
+          {
+            "cinema": "Cineworld Bradford",
+            "time": "13:15",
+            "formats": [
+              "Punjabi"
+            ],
+            "showtime_id": "058-316983",
+            "seats": {
+              "sold": 0,
+              "total": 153
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Bradford",
+            "time": "16:30",
+            "formats": [
+              "Punjabi"
+            ],
+            "showtime_id": "058-316984",
+            "seats": {
+              "sold": 0,
+              "total": 153
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Bradford",
+            "time": "19:40",
+            "formats": [
+              "Punjabi"
+            ],
+            "showtime_id": "058-317053",
+            "seats": {
+              "sold": 0,
+              "total": 153
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Feltham",
+            "time": "12:30",
+            "formats": [
+              "Punjabi"
+            ],
+            "showtime_id": "023-320607",
+            "seats": {
+              "sold": 0,
+              "total": 355
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Feltham",
+            "time": "15:45",
+            "formats": [
+              "Punjabi"
+            ],
+            "showtime_id": "023-320606",
+            "seats": {
+              "sold": 0,
+              "total": 355
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Feltham",
+            "time": "19:50",
+            "formats": [
+              "Punjabi"
+            ],
+            "showtime_id": "023-320520",
+            "seats": {
+              "sold": 0,
+              "total": 105
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "12:30",
+            "formats": [
+              "Punjabi"
+            ],
+            "showtime_id": "060-236859",
+            "seats": {
+              "sold": 3,
+              "total": 180
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "15:45",
+            "formats": [
+              "Punjabi"
+            ],
+            "showtime_id": "060-236860",
+            "seats": {
+              "sold": 0,
+              "total": 180
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "19:00",
+            "formats": [
+              "Punjabi"
+            ],
+            "showtime_id": "060-236861",
+            "seats": {
+              "sold": 0,
+              "total": 180
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "23:00",
+            "formats": [
+              "Punjabi"
+            ],
+            "showtime_id": "060-236806",
+            "seats": {
+              "sold": 0,
+              "total": 95
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "12:30",
+            "formats": [
+              "Laser",
+              "Punjabi"
+            ],
+            "showtime_id": "118-70970",
+            "seats": {
+              "sold": 0,
+              "total": 145
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "15:45",
+            "formats": [
+              "Laser",
+              "Punjabi"
+            ],
+            "showtime_id": "118-70971",
+            "seats": {
+              "sold": 0,
+              "total": 145
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "19:00",
+            "formats": [
+              "Laser",
+              "Punjabi"
+            ],
+            "showtime_id": "118-70972",
+            "seats": {
+              "sold": 6,
+              "total": 145
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "23:30",
+            "formats": [
+              "Laser",
+              "Punjabi"
+            ],
+            "showtime_id": "118-71032",
+            "seats": {
+              "sold": 0,
+              "total": 188
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "12:30",
+            "formats": [
+              "Punjabi"
+            ],
+            "showtime_id": "030-229129",
+            "seats": {
+              "sold": 0,
+              "total": 138
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "15:45",
+            "formats": [
+              "Punjabi"
+            ],
+            "showtime_id": "030-229130",
+            "seats": {
+              "sold": 0,
+              "total": 138
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld South Ruislip",
+            "time": "12:30",
+            "formats": [
+              "Laser",
+              "Punjabi"
+            ],
+            "showtime_id": "106-140546",
+            "seats": {
+              "sold": 2,
+              "total": 61
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Wolverhampton",
+            "time": "12:45",
+            "formats": [
+              "Laser",
+              "Punjabi"
+            ],
+            "showtime_id": "025-301727",
+            "seats": {
+              "sold": 1,
+              "total": 67
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Wolverhampton",
+            "time": "16:00",
+            "formats": [
+              "Laser",
+              "Punjabi"
+            ],
+            "showtime_id": "025-301728",
+            "seats": {
+              "sold": 2,
+              "total": 67
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Wolverhampton",
+            "time": "20:20",
+            "formats": [
+              "Laser",
+              "Punjabi"
+            ],
+            "showtime_id": "025-301668",
+            "seats": {
+              "sold": 0,
+              "total": 167
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          }
+        ]
+      },
+      "showcase": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
+      "combined": {
+        "shows": 23,
+        "tickets": 14,
+        "capacity": 3673,
+        "gross": 112.0,
+        "atp": 8.0,
+        "source_breakdown": {
+          "fresh": 23,
+          "advance_only": 0
+        }
+      }
+    }
+  }
+}
