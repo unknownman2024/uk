@@ -1,0 +1,147 @@
+{
+  "schema_version": 3,
+  "target_date": "2026-12-11",
+  "shard": 7,
+  "total_shards": 10,
+  "generated_at": "2026-12-11T11:44:16Z",
+  "movies": {
+    "Alias Rukmini": {
+      "slug": "alias-rukmini",
+      "title": "Alias Rukmini",
+      "vue": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
+      "cineworld": {
+        "shows": 6,
+        "tickets": 53,
+        "capacity": 1080,
+        "atp": 8.0,
+        "gross": 424.0,
+        "source_breakdown": {
+          "fresh": 6,
+          "advance_only": 0
+        },
+        "showtimes": [
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "12:15",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "060-236781",
+            "seats": {
+              "sold": 13,
+              "total": 146
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "19:10",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "060-236826",
+            "seats": {
+              "sold": 14,
+              "total": 116
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "22:40",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "060-236827",
+            "seats": {
+              "sold": 8,
+              "total": 116
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "22:30",
+            "formats": [
+              "Laser",
+              "Telugu"
+            ],
+            "showtime_id": "118-70949",
+            "seats": {
+              "sold": 7,
+              "total": 205
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "12:10",
+            "formats": [
+              "Laser",
+              "Telugu"
+            ],
+            "showtime_id": "030-229049",
+            "seats": {
+              "sold": 7,
+              "total": 422
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "20:10",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "030-228997",
+            "seats": {
+              "sold": 4,
+              "total": 75
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          }
+        ]
+      },
+      "showcase": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
+      "combined": {
+        "shows": 6,
+        "tickets": 53,
+        "capacity": 1080,
+        "gross": 424.0,
+        "atp": 8.0,
+        "source_breakdown": {
+          "fresh": 6,
+          "advance_only": 0
+        }
+      }
+    }
+  }
+}
