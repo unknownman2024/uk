@@ -1,8 +1,104 @@
 {
   "schema_version": 3,
-  "target_date": "2026-12-11",
+  "target_date": "2026-12-12",
   "shard": 7,
   "total_shards": 10,
-  "generated_at": "2026-12-10T21:35:07Z",
-  "movies": {}
+  "generated_at": "2026-12-11T22:37:22Z",
+  "movies": {
+    "Alias Rukmini": {
+      "slug": "alias-rukmini",
+      "title": "Alias Rukmini",
+      "vue": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
+      "cineworld": {
+        "shows": 3,
+        "tickets": 9,
+        "capacity": 531,
+        "atp": 8.0,
+        "gross": 72.0,
+        "source_breakdown": {
+          "fresh": 3,
+          "advance_only": 0
+        },
+        "showtimes": [
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "22:40",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "060-236828",
+            "seats": {
+              "sold": 0,
+              "total": 116
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "22:45",
+            "formats": [
+              "Laser",
+              "Telugu"
+            ],
+            "showtime_id": "118-70950",
+            "seats": {
+              "sold": 4,
+              "total": 205
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "19:10",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "030-229054",
+            "seats": {
+              "sold": 5,
+              "total": 210
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          }
+        ]
+      },
+      "showcase": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
+      "combined": {
+        "shows": 3,
+        "tickets": 9,
+        "capacity": 531,
+        "gross": 72.0,
+        "atp": 8.0,
+        "source_breakdown": {
+          "fresh": 3,
+          "advance_only": 0
+        }
+      }
+    }
+  }
 }
