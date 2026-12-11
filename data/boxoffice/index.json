@@ -1,6 +1,6 @@
 {
   "schema_version": 3,
-  "updated_at": "2026-12-10T10:43:24Z",
+  "updated_at": "2026-12-11T11:45:32Z",
   "cinema_chains": [
     "Cineworld",
     "Vue",
@@ -20,6 +20,11 @@
     {
       "date": "2026-12-10",
       "file": "10122026.json",
+      "mode": "boxoffice"
+    },
+    {
+      "date": "2026-12-11",
+      "file": "11122026.json",
       "mode": "boxoffice"
     }
   ]
