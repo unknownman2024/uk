@@ -1,0 +1,148 @@
+{
+  "schema_version": 3,
+  "target_date": "2026-12-12",
+  "shard": 3,
+  "total_shards": 10,
+  "generated_at": "2026-12-12T11:57:37Z",
+  "movies": {
+    "Train 2026": {
+      "slug": "train-2026",
+      "title": "Train 2026",
+      "vue": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
+      "cineworld": {
+        "shows": 6,
+        "tickets": 20,
+        "capacity": 862,
+        "atp": 8.0,
+        "gross": 160.0,
+        "source_breakdown": {
+          "fresh": 6,
+          "advance_only": 0
+        },
+        "showtimes": [
+          {
+            "cinema": "Cineworld Bracknell",
+            "time": "19:00",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "107-145717",
+            "seats": {
+              "sold": 0,
+              "total": 97
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "16:30",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "060-236764",
+            "seats": {
+              "sold": 11,
+              "total": 121
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "16:30",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "118-70900",
+            "seats": {
+              "sold": 7,
+              "total": 117
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "23:20",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "118-70891",
+            "seats": {
+              "sold": 0,
+              "total": 78
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld South Ruislip",
+            "time": "20:10",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "106-140382",
+            "seats": {
+              "sold": 2,
+              "total": 259
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld Wandsworth",
+            "time": "20:40",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "066-322500",
+            "seats": {
+              "sold": 0,
+              "total": 190
+            },
+            "estimated_price": 8.0,
+            "source": "fresh"
+          }
+        ]
+      },
+      "showcase": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
+      "combined": {
+        "shows": 6,
+        "tickets": 20,
+        "capacity": 862,
+        "gross": 160.0,
+        "atp": 8.0,
+        "source_breakdown": {
+          "fresh": 6,
+          "advance_only": 0
+        }
+      }
+    }
+  }
+}
