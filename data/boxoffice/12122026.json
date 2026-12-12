@@ -1,0 +1,4621 @@
+{
+  "schema_version": 3,
+  "target_date": "2026-12-12",
+  "generated_at": "2026-12-12T11:58:20Z",
+  "mode": "boxoffice",
+  "cinema_chains": [
+    "Cineworld",
+    "Vue",
+    "Showcase"
+  ],
+  "top_n_movies": 10,
+  "data_sources": {
+    "fresh_shards": 10,
+    "merged_from": {
+      "data/advance": 9
+    },
+    "movie_count": 9
+  },
+  "movies": {
+    "Vrushakarma": {
+      "slug": "vrushakarma",
+      "title": "Vrushakarma",
+      "vue": {
+        "shows": 14,
+        "tickets": 8,
+        "capacity": 2259,
+        "atp": 8.05,
+        "gross": 64.42,
+        "source_breakdown": {
+          "fresh": 11,
+          "advance_only": 3
+        },
+        "showtimes": [
+          {
+            "cinema": "Vue Cinemas Birmingham",
+            "cinema_id": "10015",
+            "time": "22:10",
+            "formats": [
+              "Telugu"
+            ],
+            "session_id": "828784",
+            "seats": {
+              "sold": 0,
+              "total": 531
+            },
+            "price": 5.49,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Cheshire Oaks",
+            "cinema_id": "10034",
+            "time": "21:00",
+            "formats": [
+              "Laser",
+              "Lux",
+              "Telugu"
+            ],
+            "session_id": "666225",
+            "seats": {
+              "sold": 0,
+              "total": 49
+            },
+            "price": 8.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Harrow",
+            "cinema_id": "10006",
+            "time": "09:20",
+            "formats": [
+              "Lux",
+              "Telugu"
+            ],
+            "session_id": "512866",
+            "seats": {
+              "sold": 0,
+              "total": 72
+            },
+            "price": 8.99,
+            "source": "advance"
+          },
+          {
+            "cinema": "Vue Cinemas Manchester Printworks",
+            "cinema_id": "10091",
+            "time": "09:05",
+            "formats": [
+              "Telugu"
+            ],
+            "session_id": "420424",
+            "seats": {
+              "sold": 0,
+              "total": 83
+            },
+            "price": 7.99,
+            "source": "advance"
+          },
+          {
+            "cinema": "Vue Cinemas Manchester Printworks",
+            "cinema_id": "10091",
+            "time": "19:00",
+            "formats": [
+              "Lux",
+              "Telugu"
+            ],
+            "session_id": "420260",
+            "seats": {
+              "sold": 2,
+              "total": 59
+            },
+            "price": 7.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Manchester Printworks",
+            "cinema_id": "10091",
+            "time": "21:35",
+            "formats": [
+              "Telugu"
+            ],
+            "session_id": "420495",
+            "seats": {
+              "sold": 0,
+              "total": 59
+            },
+            "price": 7.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Nottingham",
+            "cinema_id": "20003",
+            "time": "20:05",
+            "formats": [
+              "Laser",
+              "Telugu",
+              "VIP"
+            ],
+            "session_id": "40043",
+            "seats": {
+              "sold": 0,
+              "total": 60
+            },
+            "price": 5.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Nottingham",
+            "cinema_id": "20003",
+            "time": "21:50",
+            "formats": [
+              "Laser",
+              "Telugu",
+              "VIP"
+            ],
+            "session_id": "40006",
+            "seats": {
+              "sold": 0,
+              "total": 94
+            },
+            "price": 5.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Portsmouth",
+            "cinema_id": "10021",
+            "time": "22:10",
+            "formats": [
+              "Laser",
+              "Lux",
+              "Telugu"
+            ],
+            "session_id": "603860",
+            "seats": {
+              "sold": 0,
+              "total": 93
+            },
+            "price": 8.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Reading",
+            "cinema_id": "10020",
+            "time": "22:05",
+            "formats": [
+              "Telugu"
+            ],
+            "session_id": "468586",
+            "seats": {
+              "sold": 0,
+              "total": 354
+            },
+            "price": 6.49,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Romford",
+            "cinema_id": "10013",
+            "time": "22:25",
+            "formats": [
+              "Telugu"
+            ],
+            "session_id": "652165",
+            "seats": {
+              "sold": 1,
+              "total": 449
+            },
+            "price": 4.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Stratford",
+            "cinema_id": "10074",
+            "time": "10:40",
+            "formats": [
+              "Laser",
+              "Telugu"
+            ],
+            "session_id": "653313",
+            "seats": {
+              "sold": 0,
+              "total": 63
+            },
+            "price": 7.49,
+            "source": "advance"
+          },
+          {
+            "cinema": "Vue Cinemas Stratford",
+            "cinema_id": "10074",
+            "time": "23:10",
+            "formats": [
+              "Laser",
+              "Telugu"
+            ],
+            "session_id": "653459",
+            "seats": {
+              "sold": 1,
+              "total": 205
+            },
+            "price": 7.49,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Watford",
+            "cinema_id": "10023",
+            "time": "22:45",
+            "formats": [
+              "Lux",
+              "Telugu"
+            ],
+            "session_id": "439453",
+            "seats": {
+              "sold": 4,
+              "total": 88
+            },
+            "price": 8.99,
+            "source": "fresh",
+            "merged_from_both": true
+          }
+        ]
+      },
+      "cineworld": {
+        "shows": 11,
+        "tickets": 103,
+        "capacity": 2333,
+        "atp": 9.66,
+        "gross": 994.98,
+        "source_breakdown": {
+          "fresh": 9,
+          "advance_only": 2
+        },
+        "showtimes": [
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "15:50",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "060-236839",
+            "seats": {
+              "sold": 13,
+              "total": 191
+            },
+            "estimated_price": 9.66,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "19:45",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "060-236838",
+            "seats": {
+              "sold": 20,
+              "total": 191
+            },
+            "estimated_price": 9.66,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "22:30",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "060-236769",
+            "seats": {
+              "sold": 3,
+              "total": 121
+            },
+            "estimated_price": 9.66,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "12:00",
+            "formats": [
+              "Laser",
+              "Telugu"
+            ],
+            "showtime_id": "118-70998",
+            "seats": {
+              "sold": 8,
+              "total": 341
+            },
+            "estimated_price": 9.66,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "15:50",
+            "formats": [
+              "Laser",
+              "Telugu"
+            ],
+            "showtime_id": "118-70999",
+            "seats": {
+              "sold": 10,
+              "total": 341
+            },
+            "estimated_price": 9.66,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "19:40",
+            "formats": [
+              "Laser",
+              "Telugu"
+            ],
+            "showtime_id": "118-71000",
+            "seats": {
+              "sold": 27,
+              "total": 341
+            },
+            "estimated_price": 9.66,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "22:50",
+            "formats": [
+              "Laser",
+              "Telugu"
+            ],
+            "showtime_id": "118-71027",
+            "seats": {
+              "sold": 1,
+              "total": 258
+            },
+            "estimated_price": 9.66,
+            "source": "advance"
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "11:50",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "030-228982",
+            "seats": {
+              "sold": 1,
+              "total": 116
+            },
+            "estimated_price": 9.66,
+            "source": "advance"
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "15:40",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "030-228981",
+            "seats": {
+              "sold": 9,
+              "total": 116
+            },
+            "estimated_price": 9.66,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "19:20",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "030-228980",
+            "seats": {
+              "sold": 4,
+              "total": 116
+            },
+            "estimated_price": 9.66,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Newcastle",
+            "time": "19:10",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "105-201599",
+            "seats": {
+              "sold": 7,
+              "total": 201
+            },
+            "estimated_price": 9.66,
+            "source": "fresh",
+            "merged_from_both": true
+          }
+        ]
+      },
+      "showcase": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
+      "combined": {
+        "shows": 25,
+        "tickets": 111,
+        "capacity": 4592,
+        "gross": 1059.4,
+        "atp": 9.54,
+        "source_breakdown": {
+          "fresh": 20,
+          "advance_only": 5
+        }
+      }
+    },
+    "Gursheed Mohamad Singh": {
+      "slug": "gursheed-mohamad-singh",
+      "title": "Gursheed Mohamad Singh",
+      "vue": {
+        "shows": 5,
+        "tickets": 2,
+        "capacity": 781,
+        "atp": 6.49,
+        "gross": 12.98,
+        "source_breakdown": {
+          "fresh": 5,
+          "advance_only": 0
+        },
+        "showtimes": [
+          {
+            "cinema": "Vue Cinemas Birmingham",
+            "cinema_id": "10015",
+            "time": "20:40",
+            "formats": [
+              "Punjabi"
+            ],
+            "session_id": "828923",
+            "seats": {
+              "sold": 0,
+              "total": 149
+            },
+            "price": 5.49,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Birmingham",
+            "cinema_id": "10015",
+            "time": "23:25",
+            "formats": [
+              "Punjabi"
+            ],
+            "session_id": "828843",
+            "seats": {
+              "sold": 0,
+              "total": 177
+            },
+            "price": 5.49,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Reading",
+            "cinema_id": "10020",
+            "time": "19:35",
+            "formats": [
+              "Punjabi"
+            ],
+            "session_id": "468610",
+            "seats": {
+              "sold": 2,
+              "total": 135
+            },
+            "price": 6.49,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Romford",
+            "cinema_id": "10013",
+            "time": "20:15",
+            "formats": [
+              "Laser",
+              "Punjabi"
+            ],
+            "session_id": "652237",
+            "seats": {
+              "sold": 0,
+              "total": 149
+            },
+            "price": 4.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Romford",
+            "cinema_id": "10013",
+            "time": "22:40",
+            "formats": [
+              "Laser",
+              "Punjabi"
+            ],
+            "session_id": "652227",
+            "seats": {
+              "sold": 0,
+              "total": 171
+            },
+            "price": 4.99,
+            "source": "fresh",
+            "merged_from_both": true
+          }
+        ]
+      },
+      "cineworld": {
+        "shows": 16,
+        "tickets": 28,
+        "capacity": 2950,
+        "atp": 7.79,
+        "gross": 218.12,
+        "source_breakdown": {
+          "fresh": 14,
+          "advance_only": 2
+        },
+        "showtimes": [
+          {
+            "cinema": "Cineworld Bradford",
+            "time": "16:30",
+            "formats": [
+              "Punjabi"
+            ],
+            "showtime_id": "058-316987",
+            "seats": {
+              "sold": 2,
+              "total": 153
+            },
+            "estimated_price": 7.79,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Bradford",
+            "time": "19:40",
+            "formats": [
+              "Punjabi"
+            ],
+            "showtime_id": "058-316988",
+            "seats": {
+              "sold": 0,
+              "total": 153
+            },
+            "estimated_price": 7.79,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Feltham",
+            "time": "12:30",
+            "formats": [
+              "Punjabi"
+            ],
+            "showtime_id": "023-320608",
+            "seats": {
+              "sold": 0,
+              "total": 355
+            },
+            "estimated_price": 7.79,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Feltham",
+            "time": "15:45",
+            "formats": [
+              "Punjabi"
+            ],
+            "showtime_id": "023-320609",
+            "seats": {
+              "sold": 1,
+              "total": 355
+            },
+            "estimated_price": 7.79,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Feltham",
+            "time": "19:00",
+            "formats": [
+              "Punjabi"
+            ],
+            "showtime_id": "023-320610",
+            "seats": {
+              "sold": 0,
+              "total": 355
+            },
+            "estimated_price": 7.79,
+            "source": "advance"
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "12:30",
+            "formats": [
+              "Punjabi"
+            ],
+            "showtime_id": "060-236864",
+            "seats": {
+              "sold": 2,
+              "total": 180
+            },
+            "estimated_price": 7.79,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "15:45",
+            "formats": [
+              "Punjabi"
+            ],
+            "showtime_id": "060-236863",
+            "seats": {
+              "sold": 2,
+              "total": 180
+            },
+            "estimated_price": 7.79,
+            "source": "advance",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "19:00",
+            "formats": [
+              "Punjabi"
+            ],
+            "showtime_id": "060-236862",
+            "seats": {
+              "sold": 0,
+              "total": 180
+            },
+            "estimated_price": 7.79,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "23:00",
+            "formats": [
+              "Punjabi"
+            ],
+            "showtime_id": "060-236807",
+            "seats": {
+              "sold": 0,
+              "total": 95
+            },
+            "estimated_price": 7.79,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "16:00",
+            "formats": [
+              "Laser",
+              "Punjabi"
+            ],
+            "showtime_id": "118-70974",
+            "seats": {
+              "sold": 3,
+              "total": 145
+            },
+            "estimated_price": 7.79,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "23:30",
+            "formats": [
+              "Laser",
+              "Punjabi"
+            ],
+            "showtime_id": "118-71033",
+            "seats": {
+              "sold": 0,
+              "total": 188
+            },
+            "estimated_price": 7.79,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "15:45",
+            "formats": [
+              "Punjabi"
+            ],
+            "showtime_id": "030-229132",
+            "seats": {
+              "sold": 0,
+              "total": 138
+            },
+            "estimated_price": 7.79,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld South Ruislip",
+            "time": "19:00",
+            "formats": [
+              "Laser",
+              "Punjabi"
+            ],
+            "showtime_id": "106-140547",
+            "seats": {
+              "sold": 5,
+              "total": 61
+            },
+            "estimated_price": 7.79,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Wolverhampton",
+            "time": "12:45",
+            "formats": [
+              "Laser",
+              "Punjabi"
+            ],
+            "showtime_id": "025-301729",
+            "seats": {
+              "sold": 4,
+              "total": 67
+            },
+            "estimated_price": 7.79,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Wolverhampton",
+            "time": "16:00",
+            "formats": [
+              "Laser",
+              "Punjabi"
+            ],
+            "showtime_id": "025-301730",
+            "seats": {
+              "sold": 4,
+              "total": 67
+            },
+            "estimated_price": 7.79,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Wolverhampton",
+            "time": "20:20",
+            "formats": [
+              "Laser",
+              "Punjabi"
+            ],
+            "showtime_id": "025-301669",
+            "seats": {
+              "sold": 5,
+              "total": 278
+            },
+            "estimated_price": 7.79,
+            "source": "fresh",
+            "merged_from_both": true
+          }
+        ]
+      },
+      "showcase": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
+      "combined": {
+        "shows": 21,
+        "tickets": 30,
+        "capacity": 3731,
+        "gross": 231.1,
+        "atp": 7.7,
+        "source_breakdown": {
+          "fresh": 19,
+          "advance_only": 2
+        }
+      }
+    },
+    "Eetha": {
+      "slug": "eetha",
+      "title": "Eetha",
+      "vue": {
+        "shows": 13,
+        "tickets": 169,
+        "capacity": 1093,
+        "atp": 7.05,
+        "gross": 1190.81,
+        "source_breakdown": {
+          "fresh": 10,
+          "advance_only": 3
+        },
+        "showtimes": [
+          {
+            "cinema": "Vue Cinemas Birmingham",
+            "cinema_id": "10015",
+            "time": "14:10",
+            "formats": [
+              "Hindi",
+              "Recliner"
+            ],
+            "session_id": "829159",
+            "seats": {
+              "sold": 30,
+              "total": 63
+            },
+            "price": 7.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Birmingham",
+            "cinema_id": "10015",
+            "time": "21:30",
+            "formats": [
+              "Hindi"
+            ],
+            "session_id": "828600",
+            "seats": {
+              "sold": 22,
+              "total": 125
+            },
+            "price": 5.49,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Blackburn",
+            "cinema_id": "10007",
+            "time": "21:50",
+            "formats": [
+              "Hindi"
+            ],
+            "session_id": "404250",
+            "seats": {
+              "sold": 0,
+              "total": 147
+            },
+            "price": 4.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Bristol Longwell Green",
+            "cinema_id": "10019",
+            "time": "22:05",
+            "formats": [
+              "Hindi"
+            ],
+            "session_id": "511762",
+            "seats": {
+              "sold": 19,
+              "total": 141
+            },
+            "price": 4.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Finchley Road",
+            "cinema_id": "10031",
+            "time": "09:55",
+            "formats": [
+              "Hindi",
+              "Laser",
+              "Lux"
+            ],
+            "session_id": "452547",
+            "seats": {
+              "sold": 6,
+              "total": 20
+            },
+            "price": 7.99,
+            "source": "advance"
+          },
+          {
+            "cinema": "Vue Cinemas Harrow",
+            "cinema_id": "10006",
+            "time": "22:30",
+            "formats": [
+              "Hindi",
+              "Lux"
+            ],
+            "session_id": "512868",
+            "seats": {
+              "sold": 18,
+              "total": 72
+            },
+            "price": 8.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Leeds (The Light)",
+            "cinema_id": "10012",
+            "time": "20:20",
+            "formats": [
+              "Hindi"
+            ],
+            "session_id": "593859",
+            "seats": {
+              "sold": 7,
+              "total": 67
+            },
+            "price": 7.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Manchester Printworks",
+            "cinema_id": "10091",
+            "time": "22:55",
+            "formats": [
+              "Hindi"
+            ],
+            "session_id": "420309",
+            "seats": {
+              "sold": 19,
+              "total": 59
+            },
+            "price": 7.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Nottingham",
+            "cinema_id": "20003",
+            "time": "10:45",
+            "formats": [
+              "Hindi",
+              "Laser",
+              "VIP"
+            ],
+            "session_id": "39959",
+            "seats": {
+              "sold": 13,
+              "total": 58
+            },
+            "price": 5.99,
+            "source": "advance"
+          },
+          {
+            "cinema": "Vue Cinemas Reading",
+            "cinema_id": "10020",
+            "time": "09:30",
+            "formats": [
+              "Hindi"
+            ],
+            "session_id": "468466",
+            "seats": {
+              "sold": 24,
+              "total": 126
+            },
+            "price": 6.49,
+            "source": "advance"
+          },
+          {
+            "cinema": "Vue Cinemas Stratford",
+            "cinema_id": "10074",
+            "time": "22:15",
+            "formats": [
+              "Hindi",
+              "Laser"
+            ],
+            "session_id": "653372",
+            "seats": {
+              "sold": 7,
+              "total": 125
+            },
+            "price": 7.49,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Swindon",
+            "cinema_id": "10098",
+            "time": "22:20",
+            "formats": [
+              "Hindi"
+            ],
+            "session_id": "65343",
+            "seats": {
+              "sold": 3,
+              "total": 41
+            },
+            "price": 7.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Edinburgh Ocean Terminal",
+            "cinema_id": "10010",
+            "time": "21:40",
+            "formats": [
+              "Hindi",
+              "Lux"
+            ],
+            "session_id": "465818",
+            "seats": {
+              "sold": 1,
+              "total": 49
+            },
+            "price": 7.99,
+            "source": "fresh"
+          }
+        ]
+      },
+      "cineworld": {
+        "shows": 12,
+        "tickets": 221,
+        "capacity": 1733,
+        "atp": 8.66,
+        "gross": 1913.86,
+        "source_breakdown": {
+          "fresh": 12,
+          "advance_only": 0
+        },
+        "showtimes": [
+          {
+            "cinema": "Cineworld Feltham",
+            "time": "15:50",
+            "formats": [
+              "Hindi"
+            ],
+            "showtime_id": "023-320751",
+            "seats": {
+              "sold": 31,
+              "total": 100
+            },
+            "estimated_price": 8.66,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Feltham",
+            "time": "19:40",
+            "formats": [
+              "Hindi"
+            ],
+            "showtime_id": "023-320752",
+            "seats": {
+              "sold": 18,
+              "total": 100
+            },
+            "estimated_price": 8.66,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "15:30",
+            "formats": [
+              "Hindi"
+            ],
+            "showtime_id": "060-236822",
+            "seats": {
+              "sold": 38,
+              "total": 116
+            },
+            "estimated_price": 8.66,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Leeds",
+            "time": "19:30",
+            "formats": [
+              "Hindi",
+              "Laser"
+            ],
+            "showtime_id": "108-134799",
+            "seats": {
+              "sold": 3,
+              "total": 138
+            },
+            "estimated_price": 8.66,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "14:00",
+            "formats": [
+              "Hindi",
+              "Laser"
+            ],
+            "showtime_id": "118-71104",
+            "seats": {
+              "sold": 6,
+              "total": 258
+            },
+            "estimated_price": 8.66,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "16:00",
+            "formats": [
+              "Hindi",
+              "Laser"
+            ],
+            "showtime_id": "118-70878",
+            "seats": {
+              "sold": 18,
+              "total": 78
+            },
+            "estimated_price": 8.66,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "18:00",
+            "formats": [
+              "Hindi",
+              "Laser"
+            ],
+            "showtime_id": "118-71105",
+            "seats": {
+              "sold": 2,
+              "total": 258
+            },
+            "estimated_price": 8.66,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "19:45",
+            "formats": [
+              "Hindi",
+              "Laser"
+            ],
+            "showtime_id": "118-70879",
+            "seats": {
+              "sold": 30,
+              "total": 78
+            },
+            "estimated_price": 8.66,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "22:00",
+            "formats": [
+              "Hindi",
+              "Laser"
+            ],
+            "showtime_id": "118-71106",
+            "seats": {
+              "sold": 0,
+              "total": 258
+            },
+            "estimated_price": 8.66,
+            "source": "fresh"
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "23:10",
+            "formats": [
+              "Hindi",
+              "Laser"
+            ],
+            "showtime_id": "118-70895",
+            "seats": {
+              "sold": 1,
+              "total": 117
+            },
+            "estimated_price": 8.66,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld South Ruislip",
+            "time": "13:45",
+            "formats": [
+              "Hindi",
+              "Laser"
+            ],
+            "showtime_id": "106-140468",
+            "seats": {
+              "sold": 14,
+              "total": 49
+            },
+            "estimated_price": 8.66,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Wembley",
+            "time": "19:10",
+            "formats": [
+              "Hindi"
+            ],
+            "showtime_id": "082-174759",
+            "seats": {
+              "sold": 60,
+              "total": 183
+            },
+            "estimated_price": 8.66,
+            "source": "fresh",
+            "merged_from_both": true
+          }
+        ]
+      },
+      "showcase": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
+      "combined": {
+        "shows": 25,
+        "tickets": 390,
+        "capacity": 2826,
+        "gross": 3104.67,
+        "atp": 7.96,
+        "source_breakdown": {
+          "fresh": 22,
+          "advance_only": 3
+        }
+      }
+    },
+    "Mayan 2026": {
+      "slug": "mayan-2026",
+      "title": "Mayan 2026",
+      "vue": {
+        "shows": 37,
+        "tickets": 158,
+        "capacity": 5950,
+        "atp": 7.2,
+        "gross": 1137.42,
+        "source_breakdown": {
+          "fresh": 23,
+          "advance_only": 14
+        },
+        "showtimes": [
+          {
+            "cinema": "Vue Cinemas Basildon",
+            "cinema_id": "10099",
+            "time": "22:10",
+            "formats": [
+              "Laser",
+              "Malayalam"
+            ],
+            "session_id": "65628",
+            "seats": {
+              "sold": 1,
+              "total": 197
+            },
+            "price": 8.49,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Birmingham",
+            "cinema_id": "10015",
+            "time": "09:00",
+            "formats": [
+              "Malayalam"
+            ],
+            "session_id": "828770",
+            "seats": {
+              "sold": 0,
+              "total": 211
+            },
+            "price": 5.49,
+            "source": "advance"
+          },
+          {
+            "cinema": "Vue Cinemas Birmingham",
+            "cinema_id": "10015",
+            "time": "11:00",
+            "formats": [
+              "Malayalam"
+            ],
+            "session_id": "828884",
+            "seats": {
+              "sold": 0,
+              "total": 116
+            },
+            "price": 5.49,
+            "source": "advance"
+          },
+          {
+            "cinema": "Vue Cinemas Birmingham",
+            "cinema_id": "10015",
+            "time": "20:45",
+            "formats": [
+              "Malayalam"
+            ],
+            "session_id": "828759",
+            "seats": {
+              "sold": 14,
+              "total": 235
+            },
+            "price": 5.49,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Birmingham",
+            "cinema_id": "10015",
+            "time": "22:50",
+            "formats": [
+              "Malayalam"
+            ],
+            "session_id": "828832",
+            "seats": {
+              "sold": 0,
+              "total": 328
+            },
+            "price": 5.49,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Bristol Cribbs Causeway",
+            "cinema_id": "10018",
+            "time": "10:15",
+            "formats": [
+              "Lux",
+              "Malayalam"
+            ],
+            "session_id": "503409",
+            "seats": {
+              "sold": 3,
+              "total": 63
+            },
+            "price": 8.99,
+            "source": "advance"
+          },
+          {
+            "cinema": "Vue Cinemas Bristol Cribbs Causeway",
+            "cinema_id": "10018",
+            "time": "21:30",
+            "formats": [
+              "Lux",
+              "Malayalam"
+            ],
+            "session_id": "503413",
+            "seats": {
+              "sold": 9,
+              "total": 106
+            },
+            "price": 8.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Bristol Longwell Green",
+            "cinema_id": "10019",
+            "time": "09:40",
+            "formats": [
+              "Malayalam"
+            ],
+            "session_id": "511780",
+            "seats": {
+              "sold": 0,
+              "total": 98
+            },
+            "price": 4.99,
+            "source": "advance"
+          },
+          {
+            "cinema": "Vue Cinemas Bristol Longwell Green",
+            "cinema_id": "10019",
+            "time": "20:40",
+            "formats": [
+              "Malayalam"
+            ],
+            "session_id": "511784",
+            "seats": {
+              "sold": 4,
+              "total": 98
+            },
+            "price": 4.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Bristol Longwell Green",
+            "cinema_id": "10019",
+            "time": "21:45",
+            "formats": [
+              "Malayalam"
+            ],
+            "session_id": "511602",
+            "seats": {
+              "sold": 6,
+              "total": 350
+            },
+            "price": 4.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Bristol Longwell Green",
+            "cinema_id": "10019",
+            "time": "22:55",
+            "formats": [
+              "Malayalam"
+            ],
+            "session_id": "511533",
+            "seats": {
+              "sold": 0,
+              "total": 353
+            },
+            "price": 4.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Cheshire Oaks",
+            "cinema_id": "10034",
+            "time": "10:20",
+            "formats": [
+              "Laser",
+              "Lux",
+              "Malayalam"
+            ],
+            "session_id": "666105",
+            "seats": {
+              "sold": 13,
+              "total": 69
+            },
+            "price": 8.99,
+            "source": "advance"
+          },
+          {
+            "cinema": "Vue Cinemas Cheshire Oaks",
+            "cinema_id": "10034",
+            "time": "21:45",
+            "formats": [
+              "Laser",
+              "Lux",
+              "Malayalam"
+            ],
+            "session_id": "666211",
+            "seats": {
+              "sold": 8,
+              "total": 49
+            },
+            "price": 8.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Leeds (The Light)",
+            "cinema_id": "10012",
+            "time": "09:40",
+            "formats": [
+              "Lux",
+              "Malayalam"
+            ],
+            "session_id": "593673",
+            "seats": {
+              "sold": 7,
+              "total": 111
+            },
+            "price": 7.99,
+            "source": "advance"
+          },
+          {
+            "cinema": "Vue Cinemas Leeds (The Light)",
+            "cinema_id": "10012",
+            "time": "19:30",
+            "formats": [
+              "Malayalam"
+            ],
+            "session_id": "593720",
+            "seats": {
+              "sold": 2,
+              "total": 62
+            },
+            "price": 7.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Leeds (The Light)",
+            "cinema_id": "10012",
+            "time": "21:20",
+            "formats": [
+              "Laser",
+              "Lux",
+              "Malayalam"
+            ],
+            "session_id": "594082",
+            "seats": {
+              "sold": 4,
+              "total": 111
+            },
+            "price": 7.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Manchester Printworks",
+            "cinema_id": "10091",
+            "time": "09:15",
+            "formats": [
+              "Malayalam"
+            ],
+            "session_id": "420412",
+            "seats": {
+              "sold": 5,
+              "total": 149
+            },
+            "price": 7.99,
+            "source": "advance"
+          },
+          {
+            "cinema": "Vue Cinemas Manchester Printworks",
+            "cinema_id": "10091",
+            "time": "10:55",
+            "formats": [
+              "Malayalam"
+            ],
+            "session_id": "420320",
+            "seats": {
+              "sold": 5,
+              "total": 59
+            },
+            "price": 7.99,
+            "source": "advance"
+          },
+          {
+            "cinema": "Vue Cinemas Manchester Printworks",
+            "cinema_id": "10091",
+            "time": "22:05",
+            "formats": [
+              "Malayalam"
+            ],
+            "session_id": "420428",
+            "seats": {
+              "sold": 7,
+              "total": 83
+            },
+            "price": 7.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Manchester Printworks",
+            "cinema_id": "10091",
+            "time": "23:20",
+            "formats": [
+              "Malayalam"
+            ],
+            "session_id": "420480",
+            "seats": {
+              "sold": 0,
+              "total": 195
+            },
+            "price": 7.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Nottingham",
+            "cinema_id": "20003",
+            "time": "09:45",
+            "formats": [
+              "Laser",
+              "Malayalam",
+              "VIP"
+            ],
+            "session_id": "39823",
+            "seats": {
+              "sold": 6,
+              "total": 63
+            },
+            "price": 5.99,
+            "source": "advance"
+          },
+          {
+            "cinema": "Vue Cinemas Nottingham",
+            "cinema_id": "20003",
+            "time": "19:00",
+            "formats": [
+              "Laser",
+              "Malayalam",
+              "VIP"
+            ],
+            "session_id": "39938",
+            "seats": {
+              "sold": 8,
+              "total": 63
+            },
+            "price": 5.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Nottingham",
+            "cinema_id": "20003",
+            "time": "22:05",
+            "formats": [
+              "Laser",
+              "Malayalam",
+              "VIP"
+            ],
+            "session_id": "39870",
+            "seats": {
+              "sold": 4,
+              "total": 186
+            },
+            "price": 5.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Portsmouth",
+            "cinema_id": "10021",
+            "time": "22:55",
+            "formats": [
+              "Laser",
+              "Lux",
+              "Malayalam"
+            ],
+            "session_id": "604026",
+            "seats": {
+              "sold": 2,
+              "total": 153
+            },
+            "price": 8.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Reading",
+            "cinema_id": "10020",
+            "time": "09:45",
+            "formats": [
+              "Malayalam"
+            ],
+            "session_id": "468607",
+            "seats": {
+              "sold": 5,
+              "total": 135
+            },
+            "price": 6.49,
+            "source": "advance"
+          },
+          {
+            "cinema": "Vue Cinemas Reading",
+            "cinema_id": "10020",
+            "time": "22:40",
+            "formats": [
+              "Malayalam"
+            ],
+            "session_id": "468536",
+            "seats": {
+              "sold": 2,
+              "total": 236
+            },
+            "price": 6.49,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Romford",
+            "cinema_id": "10013",
+            "time": "09:20",
+            "formats": [
+              "Malayalam"
+            ],
+            "session_id": "652180",
+            "seats": {
+              "sold": 7,
+              "total": 253
+            },
+            "price": 4.99,
+            "source": "advance"
+          },
+          {
+            "cinema": "Vue Cinemas Romford",
+            "cinema_id": "10013",
+            "time": "20:10",
+            "formats": [
+              "Malayalam"
+            ],
+            "session_id": "652295",
+            "seats": {
+              "sold": 9,
+              "total": 370
+            },
+            "price": 4.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Romford",
+            "cinema_id": "10013",
+            "time": "21:45",
+            "formats": [
+              "Laser",
+              "Malayalam"
+            ],
+            "session_id": "652251",
+            "seats": {
+              "sold": 1,
+              "total": 187
+            },
+            "price": 4.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Romford",
+            "cinema_id": "10013",
+            "time": "22:45",
+            "formats": [
+              "Malayalam"
+            ],
+            "session_id": "652265",
+            "seats": {
+              "sold": 0,
+              "total": 420
+            },
+            "price": 4.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Stratford",
+            "cinema_id": "10074",
+            "time": "09:10",
+            "formats": [
+              "Laser",
+              "Malayalam"
+            ],
+            "session_id": "653370",
+            "seats": {
+              "sold": 1,
+              "total": 125
+            },
+            "price": 7.49,
+            "source": "advance"
+          },
+          {
+            "cinema": "Vue Cinemas Stratford",
+            "cinema_id": "10074",
+            "time": "11:20",
+            "formats": [
+              "Laser",
+              "Malayalam"
+            ],
+            "session_id": "652875",
+            "seats": {
+              "sold": 8,
+              "total": 85
+            },
+            "price": 7.49,
+            "source": "advance"
+          },
+          {
+            "cinema": "Vue Cinemas Stratford",
+            "cinema_id": "10074",
+            "time": "22:00",
+            "formats": [
+              "Laser",
+              "Malayalam"
+            ],
+            "session_id": "653387",
+            "seats": {
+              "sold": 7,
+              "total": 57
+            },
+            "price": 7.49,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Stratford",
+            "cinema_id": "10074",
+            "time": "23:25",
+            "formats": [
+              "Laser",
+              "Malayalam"
+            ],
+            "session_id": "653341",
+            "seats": {
+              "sold": 0,
+              "total": 337
+            },
+            "price": 7.49,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Watford",
+            "cinema_id": "10023",
+            "time": "10:20",
+            "formats": [
+              "Lux",
+              "Malayalam"
+            ],
+            "session_id": "439421",
+            "seats": {
+              "sold": 5,
+              "total": 82
+            },
+            "price": 8.99,
+            "source": "advance"
+          },
+          {
+            "cinema": "Vue Cinemas Watford",
+            "cinema_id": "10023",
+            "time": "21:00",
+            "formats": [
+              "Lux",
+              "Malayalam"
+            ],
+            "session_id": "439539",
+            "seats": {
+              "sold": 5,
+              "total": 60
+            },
+            "price": 8.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Watford",
+            "cinema_id": "10023",
+            "time": "23:00",
+            "formats": [
+              "Lux",
+              "Malayalam"
+            ],
+            "session_id": "439481",
+            "seats": {
+              "sold": 0,
+              "total": 95
+            },
+            "price": 8.99,
+            "source": "fresh",
+            "merged_from_both": true
+          }
+        ]
+      },
+      "cineworld": {
+        "shows": 23,
+        "tickets": 272,
+        "capacity": 4903,
+        "atp": 8.28,
+        "gross": 2252.16,
+        "source_breakdown": {
+          "fresh": 22,
+          "advance_only": 1
+        },
+        "showtimes": [
+          {
+            "cinema": "Cineworld Barnsley",
+            "time": "19:10",
+            "formats": [
+              "Laser",
+              "Malayalam"
+            ],
+            "showtime_id": "119-81459",
+            "seats": {
+              "sold": 13,
+              "total": 115
+            },
+            "estimated_price": 8.28,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Bolton",
+            "time": "12:10",
+            "formats": [
+              "Malayalam"
+            ],
+            "showtime_id": "032-296727",
+            "seats": {
+              "sold": 4,
+              "total": 194
+            },
+            "estimated_price": 8.28,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Bolton",
+            "time": "15:50",
+            "formats": [
+              "Malayalam"
+            ],
+            "showtime_id": "032-296728",
+            "seats": {
+              "sold": 2,
+              "total": 194
+            },
+            "estimated_price": 8.28,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Bolton",
+            "time": "19:30",
+            "formats": [
+              "Malayalam"
+            ],
+            "showtime_id": "032-296729",
+            "seats": {
+              "sold": 2,
+              "total": 194
+            },
+            "estimated_price": 8.28,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Bradford",
+            "time": "16:45",
+            "formats": [
+              "Malayalam"
+            ],
+            "showtime_id": "058-316872",
+            "seats": {
+              "sold": 6,
+              "total": 190
+            },
+            "estimated_price": 8.28,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Bradford",
+            "time": "20:15",
+            "formats": [
+              "Malayalam"
+            ],
+            "showtime_id": "058-316873",
+            "seats": {
+              "sold": 0,
+              "total": 190
+            },
+            "estimated_price": 8.28,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Cardiff",
+            "time": "16:20",
+            "formats": [
+              "Laser",
+              "Malayalam"
+            ],
+            "showtime_id": "055-332354",
+            "seats": {
+              "sold": 9,
+              "total": 183
+            },
+            "estimated_price": 8.28,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Cardiff",
+            "time": "19:45",
+            "formats": [
+              "Laser",
+              "Malayalam"
+            ],
+            "showtime_id": "055-332355",
+            "seats": {
+              "sold": 4,
+              "total": 183
+            },
+            "estimated_price": 8.28,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Edinburgh",
+            "time": "19:30",
+            "formats": [
+              "Laser",
+              "Malayalam"
+            ],
+            "showtime_id": "037-297337",
+            "seats": {
+              "sold": 36,
+              "total": 220
+            },
+            "estimated_price": 8.28,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Feltham",
+            "time": "10:00",
+            "formats": [
+              "Malayalam"
+            ],
+            "showtime_id": "023-320744",
+            "seats": {
+              "sold": 0,
+              "total": 124
+            },
+            "estimated_price": 8.7,
+            "source": "advance"
+          },
+          {
+            "cinema": "Cineworld Feltham",
+            "time": "13:10",
+            "formats": [
+              "Malayalam"
+            ],
+            "showtime_id": "023-320745",
+            "seats": {
+              "sold": 13,
+              "total": 124
+            },
+            "estimated_price": 8.28,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Feltham",
+            "time": "16:40",
+            "formats": [
+              "Malayalam"
+            ],
+            "showtime_id": "023-320746",
+            "seats": {
+              "sold": 22,
+              "total": 124
+            },
+            "estimated_price": 8.28,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Feltham",
+            "time": "20:10",
+            "formats": [
+              "Malayalam"
+            ],
+            "showtime_id": "023-320747",
+            "seats": {
+              "sold": 12,
+              "total": 124
+            },
+            "estimated_price": 8.28,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "12:50",
+            "formats": [
+              "Laser",
+              "Malayalam"
+            ],
+            "showtime_id": "060-236636",
+            "seats": {
+              "sold": 23,
+              "total": 435
+            },
+            "estimated_price": 8.28,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "16:15",
+            "formats": [
+              "Laser",
+              "Malayalam"
+            ],
+            "showtime_id": "060-236637",
+            "seats": {
+              "sold": 10,
+              "total": 435
+            },
+            "estimated_price": 8.28,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "19:40",
+            "formats": [
+              "Laser",
+              "Malayalam"
+            ],
+            "showtime_id": "060-236638",
+            "seats": {
+              "sold": 29,
+              "total": 435
+            },
+            "estimated_price": 8.28,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "23:00",
+            "formats": [
+              "Laser",
+              "Malayalam"
+            ],
+            "showtime_id": "060-236645",
+            "seats": {
+              "sold": 8,
+              "total": 435
+            },
+            "estimated_price": 8.28,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "12:40",
+            "formats": [
+              "Malayalam"
+            ],
+            "showtime_id": "030-229149",
+            "seats": {
+              "sold": 9,
+              "total": 216
+            },
+            "estimated_price": 8.28,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "16:20",
+            "formats": [
+              "Malayalam"
+            ],
+            "showtime_id": "030-229148",
+            "seats": {
+              "sold": 12,
+              "total": 216
+            },
+            "estimated_price": 8.28,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "19:50",
+            "formats": [
+              "Malayalam"
+            ],
+            "showtime_id": "030-229147",
+            "seats": {
+              "sold": 12,
+              "total": 216
+            },
+            "estimated_price": 8.28,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld South Ruislip",
+            "time": "15:40",
+            "formats": [
+              "Laser",
+              "Malayalam"
+            ],
+            "showtime_id": "106-140553",
+            "seats": {
+              "sold": 7,
+              "total": 61
+            },
+            "estimated_price": 8.28,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Stoke-on-Trent",
+            "time": "19:00",
+            "formats": [
+              "Malayalam"
+            ],
+            "showtime_id": "093-138354",
+            "seats": {
+              "sold": 28,
+              "total": 60
+            },
+            "estimated_price": 8.28,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld at The O2 Greenwich",
+            "time": "19:50",
+            "formats": [
+              "Malayalam"
+            ],
+            "showtime_id": "077-300970",
+            "seats": {
+              "sold": 11,
+              "total": 235
+            },
+            "estimated_price": 8.28,
+            "source": "fresh",
+            "merged_from_both": true
+          }
+        ]
+      },
+      "showcase": {
+        "shows": 8,
+        "tickets": 53,
+        "capacity": 1528,
+        "atp": 7.64,
+        "gross": 405.0,
+        "source_breakdown": {
+          "fresh": 6,
+          "advance_only": 2
+        },
+        "showtimes": [
+          {
+            "cinema": "Showcase Cinema de Lux Teesside",
+            "time": "21:25",
+            "formats": [],
+            "session_id": "9f8529a5-1420-5162-b0f6-6e19fcf1a267",
+            "seats": {
+              "sold": 12,
+              "total": 70,
+              "available": 58,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 7.59,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Showcase de Lux Leicester",
+            "time": "11:20",
+            "formats": [],
+            "session_id": "3042611f-3a46-5767-ad35-1a6f7beddca7",
+            "seats": {
+              "sold": 3,
+              "total": 295,
+              "available": 292,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 7.98,
+            "source": "advance"
+          },
+          {
+            "cinema": "Showcase de Lux Leicester",
+            "time": "14:40",
+            "formats": [],
+            "session_id": "edf89395-567e-5797-bdc3-32fa7f8f1fc2",
+            "seats": {
+              "sold": 4,
+              "total": 295,
+              "available": 291,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 7.98,
+            "source": "advance",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Showcase de Lux Leicester",
+            "time": "18:00",
+            "formats": [],
+            "session_id": "bb3d2371-3f2b-5535-9e21-cff5b42ef87e",
+            "seats": {
+              "sold": 4,
+              "total": 295,
+              "available": 291,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 7.59,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Showcase de Lux Leicester",
+            "time": "21:20",
+            "formats": [],
+            "session_id": "d219a22b-dcd0-5904-a680-82dd44dbe28c",
+            "seats": {
+              "sold": 7,
+              "total": 295,
+              "available": 288,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 7.59,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Showcase de Lux Liverpool",
+            "time": "21:15",
+            "formats": [],
+            "session_id": "dde1ef3e-8a11-5c9a-b6d3-5ac489bb8325",
+            "seats": {
+              "sold": 7,
+              "total": 118,
+              "available": 111,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 7.59,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Showcase de Lux Peterborough",
+            "time": "19:00",
+            "formats": [],
+            "session_id": "f902f60e-7ac1-5c9e-8169-265893d224c3",
+            "seats": {
+              "sold": 12,
+              "total": 80,
+              "available": 68,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 7.59,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Showcase de Lux Peterborough",
+            "time": "22:20",
+            "formats": [],
+            "session_id": "b17afe9d-7285-52ea-b13a-14689dc2fd29",
+            "seats": {
+              "sold": 4,
+              "total": 80,
+              "available": 76,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 7.59,
+            "source": "fresh",
+            "merged_from_both": true
+          }
+        ]
+      },
+      "combined": {
+        "shows": 68,
+        "tickets": 483,
+        "capacity": 12381,
+        "gross": 3794.58,
+        "atp": 7.86,
+        "source_breakdown": {
+          "fresh": 51,
+          "advance_only": 17
+        }
+      }
+    },
+    "Family Boy": {
+      "slug": "family-boy",
+      "title": "Family Boy",
+      "vue": {
+        "shows": 7,
+        "tickets": 60,
+        "capacity": 585,
+        "atp": 6.25,
+        "gross": 374.7,
+        "source_breakdown": {
+          "fresh": 6,
+          "advance_only": 1
+        },
+        "showtimes": [
+          {
+            "cinema": "Vue Cinemas Birmingham",
+            "cinema_id": "10015",
+            "time": "00:00",
+            "formats": [
+              "Tamil"
+            ],
+            "session_id": "828865",
+            "seats": {
+              "sold": 30,
+              "total": 135
+            },
+            "price": 7.0,
+            "source": "advance"
+          },
+          {
+            "cinema": "Vue Cinemas Birmingham",
+            "cinema_id": "10015",
+            "time": "20:55",
+            "formats": [
+              "Tamil"
+            ],
+            "session_id": "828859",
+            "seats": {
+              "sold": 30,
+              "total": 135
+            },
+            "price": 5.49,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Bristol Longwell Green",
+            "cinema_id": "10019",
+            "time": "20:55",
+            "formats": [
+              "Tamil"
+            ],
+            "session_id": "511651",
+            "seats": {
+              "sold": 0,
+              "total": 98
+            },
+            "price": 4.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Cheshire Oaks",
+            "cinema_id": "10034",
+            "time": "19:30",
+            "formats": [
+              "Laser",
+              "Lux",
+              "Tamil"
+            ],
+            "session_id": "666081",
+            "seats": {
+              "sold": 0,
+              "total": 49
+            },
+            "price": 8.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Manchester Printworks",
+            "cinema_id": "10091",
+            "time": "19:50",
+            "formats": [
+              "Lux",
+              "Tamil"
+            ],
+            "session_id": "420439",
+            "seats": {
+              "sold": 0,
+              "total": 53
+            },
+            "price": 7.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Manchester Printworks",
+            "cinema_id": "10091",
+            "time": "23:20",
+            "formats": [
+              "Lux",
+              "Tamil"
+            ],
+            "session_id": "420509",
+            "seats": {
+              "sold": 0,
+              "total": 59
+            },
+            "price": 7.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Stratford",
+            "cinema_id": "10074",
+            "time": "21:20",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "session_id": "653446",
+            "seats": {
+              "sold": 0,
+              "total": 56
+            },
+            "price": 7.49,
+            "source": "fresh",
+            "merged_from_both": true
+          }
+        ]
+      },
+      "cineworld": {
+        "shows": 30,
+        "tickets": 59,
+        "capacity": 7739,
+        "atp": 6.84,
+        "gross": 403.37,
+        "source_breakdown": {
+          "fresh": 19,
+          "advance_only": 11
+        },
+        "showtimes": [
+          {
+            "cinema": "Cineworld Bradford",
+            "time": "13:20",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "058-316825",
+            "seats": {
+              "sold": 1,
+              "total": 291
+            },
+            "estimated_price": 6.59,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Bradford",
+            "time": "19:15",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "058-316809",
+            "seats": {
+              "sold": 0,
+              "total": 293
+            },
+            "estimated_price": 6.59,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Broad Street, Birmingham",
+            "time": "17:30",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "044-277015",
+            "seats": {
+              "sold": 0,
+              "total": 151
+            },
+            "estimated_price": 6.59,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Cardiff",
+            "time": "16:30",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "055-332173",
+            "seats": {
+              "sold": 0,
+              "total": 126
+            },
+            "estimated_price": 6.59,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Cardiff",
+            "time": "19:40",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "055-332174",
+            "seats": {
+              "sold": 4,
+              "total": 126
+            },
+            "estimated_price": 6.59,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Edinburgh",
+            "time": "19:50",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "037-297182",
+            "seats": {
+              "sold": 12,
+              "total": 122
+            },
+            "estimated_price": 6.59,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Feltham",
+            "time": "11:00",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "023-320668",
+            "seats": {
+              "sold": 0,
+              "total": 354
+            },
+            "estimated_price": 7.5,
+            "source": "advance"
+          },
+          {
+            "cinema": "Cineworld Feltham",
+            "time": "14:00",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "023-320659",
+            "seats": {
+              "sold": 1,
+              "total": 354
+            },
+            "estimated_price": 6.59,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Feltham",
+            "time": "17:00",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "023-320660",
+            "seats": {
+              "sold": 0,
+              "total": 354
+            },
+            "estimated_price": 7.5,
+            "source": "advance"
+          },
+          {
+            "cinema": "Cineworld Feltham",
+            "time": "20:00",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "023-320661",
+            "seats": {
+              "sold": 1,
+              "total": 354
+            },
+            "estimated_price": 7.5,
+            "source": "advance"
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "11:00",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "060-236656",
+            "seats": {
+              "sold": 2,
+              "total": 362
+            },
+            "estimated_price": 7.5,
+            "source": "advance"
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "14:00",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "060-236657",
+            "seats": {
+              "sold": 2,
+              "total": 362
+            },
+            "estimated_price": 6.59,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "23:00",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "060-236670",
+            "seats": {
+              "sold": 0,
+              "total": 362
+            },
+            "estimated_price": 6.59,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "14:00",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "118-71016",
+            "seats": {
+              "sold": 1,
+              "total": 258
+            },
+            "estimated_price": 7.5,
+            "source": "advance"
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "17:00",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "118-71017",
+            "seats": {
+              "sold": 0,
+              "total": 258
+            },
+            "estimated_price": 7.5,
+            "source": "advance"
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "20:00",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "118-71018",
+            "seats": {
+              "sold": 3,
+              "total": 258
+            },
+            "estimated_price": 7.5,
+            "source": "advance"
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "23:15",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "118-71075",
+            "seats": {
+              "sold": 0,
+              "total": 341
+            },
+            "estimated_price": 6.59,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "11:00",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "030-229113",
+            "seats": {
+              "sold": 0,
+              "total": 219
+            },
+            "estimated_price": 7.5,
+            "source": "advance"
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "14:00",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "030-229109",
+            "seats": {
+              "sold": 0,
+              "total": 219
+            },
+            "estimated_price": 6.59,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "17:00",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "030-229108",
+            "seats": {
+              "sold": 0,
+              "total": 219
+            },
+            "estimated_price": 6.59,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "20:00",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "030-229107",
+            "seats": {
+              "sold": 1,
+              "total": 219
+            },
+            "estimated_price": 6.59,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Milton Keynes",
+            "time": "19:50",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "042-357418",
+            "seats": {
+              "sold": 6,
+              "total": 198
+            },
+            "estimated_price": 6.59,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld South Ruislip",
+            "time": "11:00",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "106-140488",
+            "seats": {
+              "sold": 1,
+              "total": 210
+            },
+            "estimated_price": 7.5,
+            "source": "advance"
+          },
+          {
+            "cinema": "Cineworld South Ruislip",
+            "time": "14:00",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "106-140487",
+            "seats": {
+              "sold": 2,
+              "total": 210
+            },
+            "estimated_price": 7.5,
+            "source": "advance",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld South Ruislip",
+            "time": "17:00",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "106-140486",
+            "seats": {
+              "sold": 8,
+              "total": 210
+            },
+            "estimated_price": 6.59,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld South Ruislip",
+            "time": "20:00",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "106-140489",
+            "seats": {
+              "sold": 6,
+              "total": 210
+            },
+            "estimated_price": 7.5,
+            "source": "advance",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Wembley",
+            "time": "13:40",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "082-174854",
+            "seats": {
+              "sold": 1,
+              "total": 288
+            },
+            "estimated_price": 6.59,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Wembley",
+            "time": "16:50",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "082-174855",
+            "seats": {
+              "sold": 4,
+              "total": 288
+            },
+            "estimated_price": 6.59,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Wembley",
+            "time": "20:10",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "082-174860",
+            "seats": {
+              "sold": 1,
+              "total": 288
+            },
+            "estimated_price": 6.59,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld at The O2 Greenwich",
+            "time": "20:00",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "077-300856",
+            "seats": {
+              "sold": 2,
+              "total": 235
+            },
+            "estimated_price": 6.59,
+            "source": "fresh",
+            "merged_from_both": true
+          }
+        ]
+      },
+      "showcase": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
+      "combined": {
+        "shows": 37,
+        "tickets": 119,
+        "capacity": 8324,
+        "gross": 778.07,
+        "atp": 6.54,
+        "source_breakdown": {
+          "fresh": 25,
+          "advance_only": 12
+        }
+      }
+    },
+    "Alias Rukmini": {
+      "slug": "alias-rukmini",
+      "title": "Alias Rukmini",
+      "vue": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
+      "cineworld": {
+        "shows": 3,
+        "tickets": 18,
+        "capacity": 531,
+        "atp": 8.0,
+        "gross": 144.0,
+        "source_breakdown": {
+          "fresh": 3,
+          "advance_only": 0
+        },
+        "showtimes": [
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "22:40",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "060-236828",
+            "seats": {
+              "sold": 0,
+              "total": 116
+            },
+            "estimated_price": 8.0,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "22:45",
+            "formats": [
+              "Laser",
+              "Telugu"
+            ],
+            "showtime_id": "118-70950",
+            "seats": {
+              "sold": 6,
+              "total": 205
+            },
+            "estimated_price": 8.0,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "19:10",
+            "formats": [
+              "Telugu"
+            ],
+            "showtime_id": "030-229054",
+            "seats": {
+              "sold": 12,
+              "total": 210
+            },
+            "estimated_price": 8.0,
+            "source": "fresh",
+            "merged_from_both": true
+          }
+        ]
+      },
+      "showcase": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
+      "combined": {
+        "shows": 3,
+        "tickets": 18,
+        "capacity": 531,
+        "gross": 144.0,
+        "atp": 8.0,
+        "source_breakdown": {
+          "fresh": 3,
+          "advance_only": 0
+        }
+      }
+    },
+    "Train 2026": {
+      "slug": "train-2026",
+      "title": "Train 2026",
+      "vue": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
+      "cineworld": {
+        "shows": 6,
+        "tickets": 20,
+        "capacity": 862,
+        "atp": 8.0,
+        "gross": 160.0,
+        "source_breakdown": {
+          "fresh": 6,
+          "advance_only": 0
+        },
+        "showtimes": [
+          {
+            "cinema": "Cineworld Bracknell",
+            "time": "19:00",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "107-145717",
+            "seats": {
+              "sold": 0,
+              "total": 97
+            },
+            "estimated_price": 8.0,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "16:30",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "060-236764",
+            "seats": {
+              "sold": 11,
+              "total": 121
+            },
+            "estimated_price": 8.0,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "16:30",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "118-70900",
+            "seats": {
+              "sold": 7,
+              "total": 117
+            },
+            "estimated_price": 8.0,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "23:20",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "118-70891",
+            "seats": {
+              "sold": 0,
+              "total": 78
+            },
+            "estimated_price": 8.0,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld South Ruislip",
+            "time": "20:10",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "106-140382",
+            "seats": {
+              "sold": 2,
+              "total": 259
+            },
+            "estimated_price": 8.0,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Wandsworth",
+            "time": "20:40",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "066-322500",
+            "seats": {
+              "sold": 0,
+              "total": 190
+            },
+            "estimated_price": 8.0,
+            "source": "fresh",
+            "merged_from_both": true
+          }
+        ]
+      },
+      "showcase": {
+        "shows": 0,
+        "tickets": 0,
+        "capacity": 0,
+        "atp": 0.0,
+        "gross": 0.0,
+        "source_breakdown": {
+          "fresh": 0,
+          "advance_only": 0
+        },
+        "showtimes": []
+      },
+      "combined": {
+        "shows": 6,
+        "tickets": 20,
+        "capacity": 862,
+        "gross": 160.0,
+        "atp": 8.0,
+        "source_breakdown": {
+          "fresh": 6,
+          "advance_only": 0
+        }
+      }
+    },
+    "Mr Bhaarath": {
+      "slug": "mr-bhaarath",
+      "title": "Mr Bhaarath",
+      "vue": {
+        "shows": 10,
+        "tickets": 57,
+        "capacity": 1003,
+        "atp": 6.74,
+        "gross": 383.93,
+        "source_breakdown": {
+          "fresh": 10,
+          "advance_only": 0
+        },
+        "showtimes": [
+          {
+            "cinema": "Vue Cinemas Birmingham",
+            "cinema_id": "10015",
+            "time": "21:10",
+            "formats": [
+              "Tamil"
+            ],
+            "session_id": "828750",
+            "seats": {
+              "sold": 24,
+              "total": 174
+            },
+            "price": 5.49,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Bristol Cribbs Causeway",
+            "cinema_id": "10018",
+            "time": "21:00",
+            "formats": [
+              "Lux",
+              "Tamil"
+            ],
+            "session_id": "503568",
+            "seats": {
+              "sold": 7,
+              "total": 98
+            },
+            "price": 8.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Cheshire Oaks",
+            "cinema_id": "10034",
+            "time": "20:55",
+            "formats": [
+              "Laser",
+              "Lux",
+              "Tamil"
+            ],
+            "session_id": "666095",
+            "seats": {
+              "sold": 3,
+              "total": 49
+            },
+            "price": 8.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Leeds (The Light)",
+            "cinema_id": "10012",
+            "time": "19:40",
+            "formats": [
+              "Lux",
+              "Tamil"
+            ],
+            "session_id": "593765",
+            "seats": {
+              "sold": 7,
+              "total": 76
+            },
+            "price": 7.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Manchester Printworks",
+            "cinema_id": "10091",
+            "time": "19:25",
+            "formats": [
+              "Lux",
+              "Tamil"
+            ],
+            "session_id": "420371",
+            "seats": {
+              "sold": 2,
+              "total": 59
+            },
+            "price": 7.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Nottingham",
+            "cinema_id": "20003",
+            "time": "20:55",
+            "formats": [
+              "Laser",
+              "Tamil",
+              "VIP"
+            ],
+            "session_id": "39894",
+            "seats": {
+              "sold": 2,
+              "total": 81
+            },
+            "price": 5.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Portsmouth",
+            "cinema_id": "10021",
+            "time": "20:40",
+            "formats": [
+              "Laser",
+              "Lux",
+              "Tamil"
+            ],
+            "session_id": "603907",
+            "seats": {
+              "sold": 2,
+              "total": 32
+            },
+            "price": 8.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Reading",
+            "cinema_id": "10020",
+            "time": "20:50",
+            "formats": [
+              "Tamil"
+            ],
+            "session_id": "468446",
+            "seats": {
+              "sold": 7,
+              "total": 184
+            },
+            "price": 6.49,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Romford",
+            "cinema_id": "10013",
+            "time": "21:15",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "session_id": "652115",
+            "seats": {
+              "sold": 3,
+              "total": 187
+            },
+            "price": 4.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Stratford",
+            "cinema_id": "10074",
+            "time": "20:55",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "session_id": "653435",
+            "seats": {
+              "sold": 0,
+              "total": 63
+            },
+            "price": 7.49,
+            "source": "fresh",
+            "merged_from_both": true
+          }
+        ]
+      },
+      "cineworld": {
+        "shows": 26,
+        "tickets": 256,
+        "capacity": 5553,
+        "atp": 8.09,
+        "gross": 2070.39,
+        "source_breakdown": {
+          "fresh": 25,
+          "advance_only": 1
+        },
+        "showtimes": [
+          {
+            "cinema": "Cineworld Belfast",
+            "time": "20:40",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "117-93420",
+            "seats": {
+              "sold": 38,
+              "total": 125
+            },
+            "estimated_price": 8.09,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Bradford",
+            "time": "20:30",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "058-316790",
+            "seats": {
+              "sold": 1,
+              "total": 162
+            },
+            "estimated_price": 8.09,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Broad Street, Birmingham",
+            "time": "20:00",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "044-276963",
+            "seats": {
+              "sold": 10,
+              "total": 239
+            },
+            "estimated_price": 8.09,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Cardiff",
+            "time": "16:50",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "055-332107",
+            "seats": {
+              "sold": 4,
+              "total": 132
+            },
+            "estimated_price": 8.09,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Cardiff",
+            "time": "20:00",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "055-332108",
+            "seats": {
+              "sold": 10,
+              "total": 132
+            },
+            "estimated_price": 8.09,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Crawley",
+            "time": "20:40",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "034-356137",
+            "seats": {
+              "sold": 10,
+              "total": 125
+            },
+            "estimated_price": 8.09,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Feltham",
+            "time": "13:15",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "023-320642",
+            "seats": {
+              "sold": 9,
+              "total": 304
+            },
+            "estimated_price": 8.09,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Feltham",
+            "time": "16:20",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "023-320643",
+            "seats": {
+              "sold": 0,
+              "total": 304
+            },
+            "estimated_price": 8.09,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Feltham",
+            "time": "19:30",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "023-320644",
+            "seats": {
+              "sold": 1,
+              "total": 304
+            },
+            "estimated_price": 8.09,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "13:15",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "060-236680",
+            "seats": {
+              "sold": 23,
+              "total": 282
+            },
+            "estimated_price": 8.09,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "19:30",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "060-236681",
+            "seats": {
+              "sold": 21,
+              "total": 282
+            },
+            "estimated_price": 8.09,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "23:20",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "060-236714",
+            "seats": {
+              "sold": 4,
+              "total": 204
+            },
+            "estimated_price": 8.09,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "13:15",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "118-70954",
+            "seats": {
+              "sold": 14,
+              "total": 205
+            },
+            "estimated_price": 8.09,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "16:20",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "118-70955",
+            "seats": {
+              "sold": 35,
+              "total": 205
+            },
+            "estimated_price": 8.09,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "23:00",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "118-70845",
+            "seats": {
+              "sold": 2,
+              "total": 84
+            },
+            "estimated_price": 8.09,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "13:15",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "030-229175",
+            "seats": {
+              "sold": 1,
+              "total": 244
+            },
+            "estimated_price": 8.09,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "16:20",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "030-229174",
+            "seats": {
+              "sold": 0,
+              "total": 244
+            },
+            "estimated_price": 8.09,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "19:30",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "030-229173",
+            "seats": {
+              "sold": 2,
+              "total": 244
+            },
+            "estimated_price": 8.09,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Newcastle",
+            "time": "19:50",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "105-201716",
+            "seats": {
+              "sold": 12,
+              "total": 166
+            },
+            "estimated_price": 8.09,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld South Ruislip",
+            "time": "13:15",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "106-140528",
+            "seats": {
+              "sold": 2,
+              "total": 238
+            },
+            "estimated_price": 8.09,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld South Ruislip",
+            "time": "16:20",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "106-140527",
+            "seats": {
+              "sold": 5,
+              "total": 238
+            },
+            "estimated_price": 8.09,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld South Ruislip",
+            "time": "19:30",
+            "formats": [
+              "Laser",
+              "Tamil"
+            ],
+            "showtime_id": "106-140526",
+            "seats": {
+              "sold": 15,
+              "total": 238
+            },
+            "estimated_price": 8.09,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Wandsworth",
+            "time": "19:40",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "066-322363",
+            "seats": {
+              "sold": 18,
+              "total": 136
+            },
+            "estimated_price": 8.09,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Wembley",
+            "time": "13:00",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "082-174825",
+            "seats": {
+              "sold": 5,
+              "total": 199
+            },
+            "estimated_price": 7.96,
+            "source": "advance",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Wembley",
+            "time": "16:20",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "082-174826",
+            "seats": {
+              "sold": 3,
+              "total": 199
+            },
+            "estimated_price": 8.09,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld at The O2 Greenwich",
+            "time": "19:45",
+            "formats": [
+              "Tamil"
+            ],
+            "showtime_id": "077-300942",
+            "seats": {
+              "sold": 11,
+              "total": 318
+            },
+            "estimated_price": 8.09,
+            "source": "fresh",
+            "merged_from_both": true
+          }
+        ]
+      },
+      "showcase": {
+        "shows": 1,
+        "tickets": 4,
+        "capacity": 69,
+        "atp": 7.41,
+        "gross": 29.64,
+        "source_breakdown": {
+          "fresh": 1,
+          "advance_only": 0
+        },
+        "showtimes": [
+          {
+            "cinema": "Showcase de Lux Coventry",
+            "time": "21:10",
+            "formats": [],
+            "session_id": "1db92a7b-4523-5793-95bb-db74c7b231bb",
+            "seats": {
+              "sold": 4,
+              "total": 69,
+              "available": 65,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 7.41,
+            "source": "fresh",
+            "merged_from_both": true
+          }
+        ]
+      },
+      "combined": {
+        "shows": 37,
+        "tickets": 317,
+        "capacity": 6625,
+        "gross": 2483.96,
+        "atp": 7.84,
+        "source_breakdown": {
+          "fresh": 36,
+          "advance_only": 1
+        }
+      }
+    },
+    "Maatrubhumi May War Rest In Peace": {
+      "slug": "maatrubhumi-may-war-rest-in-peace",
+      "title": "Maatrubhumi May War Rest In Peace",
+      "vue": {
+        "shows": 19,
+        "tickets": 103,
+        "capacity": 2409,
+        "atp": 6.16,
+        "gross": 634.47,
+        "source_breakdown": {
+          "fresh": 19,
+          "advance_only": 0
+        },
+        "showtimes": [
+          {
+            "cinema": "Vue Cinemas Birmingham",
+            "cinema_id": "10015",
+            "time": "14:55",
+            "formats": [
+              "Hindi",
+              "Recliner"
+            ],
+            "session_id": "829163",
+            "seats": {
+              "sold": 2,
+              "total": 46
+            },
+            "price": 7.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Birmingham",
+            "cinema_id": "10015",
+            "time": "20:00",
+            "formats": [
+              "Hindi"
+            ],
+            "session_id": "828900",
+            "seats": {
+              "sold": 11,
+              "total": 135
+            },
+            "price": 5.49,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Blackburn",
+            "cinema_id": "10007",
+            "time": "20:25",
+            "formats": [
+              "Hindi"
+            ],
+            "session_id": "404131",
+            "seats": {
+              "sold": 8,
+              "total": 92
+            },
+            "price": 4.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Blackburn",
+            "cinema_id": "10007",
+            "time": "22:20",
+            "formats": [
+              "Hindi"
+            ],
+            "session_id": "404168",
+            "seats": {
+              "sold": 0,
+              "total": 191
+            },
+            "price": 4.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Bolton",
+            "cinema_id": "10040",
+            "time": "20:55",
+            "formats": [
+              "Hindi",
+              "Lux"
+            ],
+            "session_id": "504112",
+            "seats": {
+              "sold": 4,
+              "total": 41
+            },
+            "price": 7.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Bolton",
+            "cinema_id": "10040",
+            "time": "22:45",
+            "formats": [
+              "Hindi",
+              "Lux"
+            ],
+            "session_id": "504158",
+            "seats": {
+              "sold": 0,
+              "total": 100
+            },
+            "price": 7.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Dagenham",
+            "cinema_id": "10044",
+            "time": "20:20",
+            "formats": [
+              "Hindi"
+            ],
+            "session_id": "343106",
+            "seats": {
+              "sold": 12,
+              "total": 138
+            },
+            "price": 4.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Dagenham",
+            "cinema_id": "10044",
+            "time": "22:35",
+            "formats": [
+              "Hindi"
+            ],
+            "session_id": "343084",
+            "seats": {
+              "sold": 23,
+              "total": 312
+            },
+            "price": 4.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Finchley Road",
+            "cinema_id": "10031",
+            "time": "22:30",
+            "formats": [
+              "Hindi",
+              "Laser",
+              "Lux"
+            ],
+            "session_id": "452448",
+            "seats": {
+              "sold": 1,
+              "total": 124
+            },
+            "price": 7.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Harrow",
+            "cinema_id": "10006",
+            "time": "19:00",
+            "formats": [
+              "Hindi",
+              "Lux"
+            ],
+            "session_id": "512912",
+            "seats": {
+              "sold": 12,
+              "total": 36
+            },
+            "price": 8.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Harrow",
+            "cinema_id": "10006",
+            "time": "21:15",
+            "formats": [
+              "Hindi",
+              "Lux"
+            ],
+            "session_id": "512890",
+            "seats": {
+              "sold": 4,
+              "total": 69
+            },
+            "price": 8.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Harrow",
+            "cinema_id": "10006",
+            "time": "22:50",
+            "formats": [
+              "Hindi",
+              "Lux"
+            ],
+            "session_id": "512846",
+            "seats": {
+              "sold": 0,
+              "total": 156
+            },
+            "price": 8.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Leicester",
+            "cinema_id": "10026",
+            "time": "22:35",
+            "formats": [
+              "Hindi"
+            ],
+            "session_id": "329531",
+            "seats": {
+              "sold": 16,
+              "total": 416
+            },
+            "price": 5.49,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Manchester Printworks",
+            "cinema_id": "10091",
+            "time": "23:00",
+            "formats": [
+              "Hindi"
+            ],
+            "session_id": "420324",
+            "seats": {
+              "sold": 0,
+              "total": 59
+            },
+            "price": 7.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Purley Way Croydon",
+            "cinema_id": "10025",
+            "time": "23:05",
+            "formats": [
+              "Hindi",
+              "Lux"
+            ],
+            "session_id": "361597",
+            "seats": {
+              "sold": 0,
+              "total": 67
+            },
+            "price": 9.49,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Staines",
+            "cinema_id": "10024",
+            "time": "22:45",
+            "formats": [
+              "Hindi"
+            ],
+            "session_id": "431783",
+            "seats": {
+              "sold": 2,
+              "total": 250
+            },
+            "price": 5.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Stratford",
+            "cinema_id": "10074",
+            "time": "20:15",
+            "formats": [
+              "Hindi",
+              "Laser"
+            ],
+            "session_id": "653469",
+            "seats": {
+              "sold": 8,
+              "total": 56
+            },
+            "price": 7.49,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Swindon",
+            "cinema_id": "10098",
+            "time": "22:35",
+            "formats": [
+              "Hindi"
+            ],
+            "session_id": "65241",
+            "seats": {
+              "sold": 0,
+              "total": 50
+            },
+            "price": 7.99,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Vue Cinemas Watford",
+            "cinema_id": "10023",
+            "time": "22:30",
+            "formats": [
+              "Hindi",
+              "Lux"
+            ],
+            "session_id": "439509",
+            "seats": {
+              "sold": 0,
+              "total": 71
+            },
+            "price": 8.99,
+            "source": "fresh",
+            "merged_from_both": true
+          }
+        ]
+      },
+      "cineworld": {
+        "shows": 18,
+        "tickets": 81,
+        "capacity": 2785,
+        "atp": 7.39,
+        "gross": 598.49,
+        "source_breakdown": {
+          "fresh": 17,
+          "advance_only": 1
+        },
+        "showtimes": [
+          {
+            "cinema": "Cineworld Bolton",
+            "time": "14:50",
+            "formats": [
+              "Hindi"
+            ],
+            "showtime_id": "032-296709",
+            "seats": {
+              "sold": 2,
+              "total": 194
+            },
+            "estimated_price": 7.39,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Bolton",
+            "time": "19:50",
+            "formats": [
+              "Hindi"
+            ],
+            "showtime_id": "032-296746",
+            "seats": {
+              "sold": 1,
+              "total": 108
+            },
+            "estimated_price": 7.39,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Bradford",
+            "time": "16:20",
+            "formats": [
+              "Hindi"
+            ],
+            "showtime_id": "058-316830",
+            "seats": {
+              "sold": 0,
+              "total": 291
+            },
+            "estimated_price": 7.39,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Bradford",
+            "time": "20:00",
+            "formats": [
+              "Hindi"
+            ],
+            "showtime_id": "058-316831",
+            "seats": {
+              "sold": 1,
+              "total": 291
+            },
+            "estimated_price": 7.39,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Feltham",
+            "time": "14:40",
+            "formats": [
+              "Hindi"
+            ],
+            "showtime_id": "023-320578",
+            "seats": {
+              "sold": 1,
+              "total": 206
+            },
+            "estimated_price": 7.39,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "16:40",
+            "formats": [
+              "Hindi"
+            ],
+            "showtime_id": "060-236723",
+            "seats": {
+              "sold": 9,
+              "total": 111
+            },
+            "estimated_price": 7.39,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "20:10",
+            "formats": [
+              "Hindi"
+            ],
+            "showtime_id": "060-236724",
+            "seats": {
+              "sold": 4,
+              "total": 111
+            },
+            "estimated_price": 7.39,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Ilford",
+            "time": "23:30",
+            "formats": [
+              "Hindi"
+            ],
+            "showtime_id": "060-236725",
+            "seats": {
+              "sold": 4,
+              "total": 111
+            },
+            "estimated_price": 7.39,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "13:00",
+            "formats": [
+              "Hindi",
+              "Laser"
+            ],
+            "showtime_id": "118-71037",
+            "seats": {
+              "sold": 15,
+              "total": 188
+            },
+            "estimated_price": 7.39,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "16:40",
+            "formats": [
+              "Hindi",
+              "Laser"
+            ],
+            "showtime_id": "118-71038",
+            "seats": {
+              "sold": 2,
+              "total": 188
+            },
+            "estimated_price": 7.34,
+            "source": "advance"
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "20:10",
+            "formats": [
+              "Hindi",
+              "Laser"
+            ],
+            "showtime_id": "118-71039",
+            "seats": {
+              "sold": 4,
+              "total": 188
+            },
+            "estimated_price": 7.39,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld London Hounslow",
+            "time": "23:20",
+            "formats": [
+              "Hindi",
+              "Laser"
+            ],
+            "showtime_id": "118-70983",
+            "seats": {
+              "sold": 1,
+              "total": 145
+            },
+            "estimated_price": 7.39,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Luton",
+            "time": "16:40",
+            "formats": [
+              "Hindi"
+            ],
+            "showtime_id": "030-228999",
+            "seats": {
+              "sold": 9,
+              "total": 75
+            },
+            "estimated_price": 7.39,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld South Ruislip",
+            "time": "12:10",
+            "formats": [
+              "Hindi",
+              "Laser"
+            ],
+            "showtime_id": "106-140448",
+            "seats": {
+              "sold": 6,
+              "total": 81
+            },
+            "estimated_price": 7.39,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld South Ruislip",
+            "time": "16:15",
+            "formats": [
+              "Hindi",
+              "Laser"
+            ],
+            "showtime_id": "106-140428",
+            "seats": {
+              "sold": 8,
+              "total": 137
+            },
+            "estimated_price": 7.39,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld South Ruislip",
+            "time": "19:45",
+            "formats": [
+              "Hindi",
+              "Laser"
+            ],
+            "showtime_id": "106-140429",
+            "seats": {
+              "sold": 4,
+              "total": 137
+            },
+            "estimated_price": 7.39,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Wembley",
+            "time": "19:30",
+            "formats": [
+              "Hindi"
+            ],
+            "showtime_id": "082-174807",
+            "seats": {
+              "sold": 4,
+              "total": 156
+            },
+            "estimated_price": 7.39,
+            "source": "fresh",
+            "merged_from_both": true
+          },
+          {
+            "cinema": "Cineworld Wolverhampton",
+            "time": "20:40",
+            "formats": [
+              "Hindi",
+              "Laser"
+            ],
+            "showtime_id": "025-301791",
+            "seats": {
+              "sold": 6,
+              "total": 67
+            },
+            "estimated_price": 7.39,
+            "source": "fresh",
+            "merged_from_both": true
+          }
+        ]
+      },
+      "showcase": {
+        "shows": 1,
+        "tickets": 3,
+        "capacity": 87,
+        "atp": 6.78,
+        "gross": 20.34,
+        "source_breakdown": {
+          "fresh": 1,
+          "advance_only": 0
+        },
+        "showtimes": [
+          {
+            "cinema": "Showcase de Lux Leicester",
+            "time": "15:25",
+            "formats": [],
+            "session_id": "3b7b99a4-ad48-5e03-8e3e-5daded10a2ed",
+            "seats": {
+              "sold": 3,
+              "total": 87,
+              "available": 84,
+              "house": 0,
+              "broken": 0,
+              "reserved": 0
+            },
+            "estimated_price": 6.78,
+            "source": "fresh",
+            "merged_from_both": true
+          }
+        ]
+      },
+      "combined": {
+        "shows": 38,
+        "tickets": 187,
+        "capacity": 5281,
+        "gross": 1253.3,
+        "atp": 6.7,
+        "source_breakdown": {
+          "fresh": 37,
+          "advance_only": 1
+        }
+      }
+    }
+  }
+}
